@@ -68,8 +68,11 @@ Use the MCP server (above) for the canonical list of available endpoints, parame
 
 Use the practice-scoped access token for prospect CRUD at `/api/provider/prospects`
 and `/api/provider/prospects/:id`. At least one email or phone must remain present.
-Create is not an upsert: normalized email is unique across undeleted prospects,
-including retained converted prospects. `lead_source: { id: "..." }` and
+Create is not an upsert: prospects in a practice can share a normalized email, so
+a repeated email creates another prospect. Hint does not stop a duplicate lead:
+search with `q` first and confirm the person on each result (`q` matches part of
+an email, and converted prospects need `status=converted`).
+`lead_source: { id: "..." }` and
 `lead_source_other` are writable; optional attribution can be cleared with `null`.
 Unknown or other-practice lead sources return 404.
 
