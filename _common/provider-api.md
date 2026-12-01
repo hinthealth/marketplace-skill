@@ -162,6 +162,17 @@ To clear it, `PATCH /api/provider/customer_invoices/:id/charges/:id` with
 price is applied: a price ignored on an issued invoice, a discounted charge, or a
 package or prepaid item leaves `price_defaulted` as it was. A charge on a sponsor
 invoice can only be repriced by the practice in Hint. Clients cannot set `price_defaulted` directly.
+While issuing is blocked for the practice (below), a different price for a defaulted
+charge with a coverage discount returns 422 instead of being ignored. The practice
+removes the discount in Hint first, or the app deletes the charge and creates it again
+with `price_in_cents`.
+
+Practices can have issuing blocked while an invoice holds a defaulted charge. Then
+`POST /api/provider/customer_invoices/:id/issue` returns 400 with `code: "bad_request"`
+and a `message` that does not name the charges, and the invoice stays `draft`. Find
+them with `expand=charges` and `price_defaulted: true`, let the user set their price,
+then issue again; do not retry the issue unchanged. Check the same field before
+issuing if you want to catch it up front.
 
 ## Sending customer invoices
 
