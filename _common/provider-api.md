@@ -333,6 +333,27 @@ The SDK runs inside the iframe Hint embeds, so the host it's served from must ma
 
 Every SDK field is fixed for the lifetime of the surface, `currentPatient` included. Read it once in the `init` callback. If the user switches to another patient on a surface that allows it, Hint tears the embed down and mounts it again with a fresh `init()` carrying the new patient — your page reloads from scratch rather than being notified in place. Keep anything that must survive that reload on your backend, keyed by practice and patient ID, and never build cross-patient state into one surface.
 
+### `HintSDK.api` on apps hosted by Hint
+
+On an app Hint hosts, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend.
+
+**The page reads what you grant it; writes belong in functions unless you opt in.** The page runs in the practice user's browser, so anyone signed in to that practice can make its calls from the console. `hint.app.json` therefore holds two lists:
+
+```json
+{
+  "hintApi": {
+    "scopes": ["patients:read", "partner_charges:write"],
+    "pageScopes": ["patients:read"]
+  }
+}
+```
+
+- `hintApi.scopes` is what the app's functions may use, including a function the page calls.
+- `hintApi.pageScopes` is what the page's own `HintSDK.api` may use. Leave it out, or leave it empty, and the page has no Hint API access: every call fails with `403` (`hint.api: the app does not grant the page the patients:read scope`).
+- Each page scope must be declared in `hintApi.scopes`. A `:read` page scope is also allowed when `scopes` declares the same resource's `:write`. Anything else fails the build (`hintApi.pageScopes: "partner_charges:write" is not declared in hintApi.scopes`).
+- A scope is `<resource>:read` (GET under `/api/provider/<resource>`) or `<resource>:write` (every method there). The page's calls run read-only unless `pageScopes` lists a `:write` scope.
+- Do writes such as creating a partner charge in a function, which checks what it is asked to do before calling `hint.api`. Grant the page a `:write` scope only when any user of the practice may make that write directly.
+
 ## What partner apps cannot match exactly
 
 There are a handful of UI-side numbers in Hint that partner apps cannot perfectly reproduce from the public API. Don't chase the gap — flag it to the partner upfront.
