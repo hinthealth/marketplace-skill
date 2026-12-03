@@ -157,6 +157,8 @@ The same rule applies to access tokens (used to call `/api/provider/*`): an app 
 
 If the app does not persist any practice-scoped state (e.g. a pure presentation surface that calls `/api/provider/*` and renders the response without writing anything), tenancy is automatic — the access token is already practice-scoped. But the moment the app adds any persisted state (sessions count; see the `requireSession` example), `practice_id` columns become mandatory.
 
+**Hint Apps** (apps whose data lives in Hint's own models rather than the app's database) get this isolation from Hint: every record belongs to one practice's installation, and the app's page and functions only ever see the current practice's records. Only the partner itself reads across practices, with its partner API key on `/api/partner/products/:product_id/app/records` (see [`api-conventions.md` § "Custom app records (Hint Apps)"](./api-conventions.md#custom-app-records-hint-apps)). A partner server that copies those records anywhere takes on the rule above: keep each record's `installation.practice.id` with it, and never show one practice's records to another.
+
 ## Subscribing to events (optional)
 
 The three required routes above cover install + embed. Apps that want **push-based** updates when practice data changes (instead of polling `/api/provider/*`) can additionally register a webhook URL with Hint — `POST /partner/webhook_endpoints` — and Hint will POST events (`patient.created`, `customer_invoice.paid`, `membership.updated`, etc.) to it with the same `X-Hint-Signature` HMAC the handshake uses.
