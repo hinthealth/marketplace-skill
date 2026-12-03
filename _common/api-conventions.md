@@ -144,3 +144,25 @@ The `object` field carries the resource snapshot — its shape matches the corre
 `GET /api/partner/products/:product_id/app/services` returns the partner-managed web services (the ones running the partner's code). Pick the row with `status: 'active'` and read `service_url` for `$APP_URL`. Most apps have exactly one web service.
 
 The auto-provisioned Postgres sibling that backs `DATABASE_URL` is managed entirely by Hint and is not exposed via the API. The connection string is delivered via the `DATABASE_URL` env var injected into the web service.
+
+## Custom app records (Hint Apps)
+
+A Hint App keeps its data in Hint: models the partner declares (`/api/partner/products/:product_id/app/models`), and records that each belong to one practice that installed the app. The partner reads and writes those records with its partner API key under `/api/partner/products/:product_id/app/records`. They are partner endpoints, so no practice access token is involved.
+
+| Call | What it does |
+|---|---|
+| `GET records?model=<model id>` | One model's records across every installing practice. Add `installation=<installation id>` for one practice. |
+| `GET records/:id` | One record, a deleted one too. |
+| `POST records` | Body `{ "model", "installation", "data", "links"? }`. `installation` is required: it picks the practice. A model's declared key is unique per practice: a second record with the same key in that practice is a 409 (`"A record with this key already exists"`), and the same key in another practice is another record. |
+| `PATCH records/:id` | Body `{ "data", "links"? }`. Changes only the fields `data` names. |
+| `DELETE records/:id` | Soft-deletes. `include_deleted=true` lists it again. |
+
+- **Listing** takes the app data API's query: `filter[<field>]=<value>` or `filter[<field>][<op>]=<value>` (`eq`, `in`, `gt`, `gte`, `lt`, `lte`; declared fields only, unknown ones are a 400), `sort=<field>` or `sort=-<field>`, `updated_at[gt]=<time>` with `include_deleted=true` to poll for changes, and `limit` (at most 100) / `offset` with `X-Count` / `X-Total-Count`.
+- **Response:** `{ id, model: { id, name }, installation: { id, practice: { id, name } }, data, sandbox, created_at, updated_at, deleted_at }`, plus `links` on a single record. A record whose installation was removed still names that installation and its practice.
+- **Nothing is masked.** Sensitive and function-only fields come back with their values. The model's schema marks `sensitive` fields, so mask them in any UI that shows records. Every read is in Hint's read audit under the partner.
+- **Function-only fields are writable here.** `function_only` keeps a field from the app's page, not from the partner: create and update may set them, as the app's functions can.
+- **Removed installations:** an installation that was deactivated (the practice uninstalled the app) or deleted counts as removed. Its records stay readable, and every write to them (and any create naming that installation) is a 409.
+- **Practice ids:** get the installation ids, and which practice each belongs to, from `GET /api/partner/installations?partner_product=<product id>`.
+- **Not on this API:** batch writes, bulk creates and delete-by-filter are for the app's functions only. File uploads go through the app's page or functions; records return each file with a short-lived link.
+- **Sandbox and live never mix:** a sandbox key sees only sandbox installations and records, and a live key only live ones.
+- **Attribution:** a write by the key records the key as the record's author and in its history.
