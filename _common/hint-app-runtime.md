@@ -1,0 +1,286 @@
+# Hint App Runtime Contract (shared fragment)
+
+A **Hint App** runs entirely on Hint: a static front end Hint builds and hosts, server-side **functions** Hint runs in a sandboxed JavaScript runtime, and **records** Hint stores. The partner runs no server and no database, there is no handshake, and no Hint API key ever reaches the app's code. Read this file before writing any part of a Hint App; [`create-app/SKILL.md`](../create-app/SKILL.md#hint-app-mode) walks through building one end to end.
+
+A Hint App is a different contract from a server app (`server.js`, handshake, `/hint/connect/:code`, `DATABASE_URL`). None of [`marketplace-contract.md`](./marketplace-contract.md), [`node-template.md`](./node-template.md), [`caching-patterns.md`](./caching-patterns.md) or [`partner-credentials.md`](./partner-credentials.md) applies to it. An app keeps its runtime for life: once it has taken a Hint App package it refuses a server package, and a server app refuses a Hint App package ("This app runs its own server, so it cannot take a Hint Apps package. Create a new app for it.").
+
+## Package layout
+
+The app is one zip, with `hint.app.json` at its root (or inside a single top-level folder, as a Git archive has it):
+
+```
+hint.app.json          # the manifest
+web/                   # the front end: Hint runs `npm install && npm run build` in web/ and serves web/dist/
+  package.json         # must define a `build` script that writes web/dist/
+functions/<name>.ts    # one entry file per function (.ts, .js, .mjs, .tsx or .jsx)
+functions/lib/...      # code the functions share, imported by relative path
+vendor/                # optional: pure-JS library source, imported by relative path
+assets/                # optional: files a function imports (embedded in its bundle)
+```
+
+- **No npm packages in functions.** A root `package.json` that declares `dependencies` fails the build ("npm packages are not supported yet: package.json declares … Commit pure-JS library source under vendor/ and import it from there instead."). `web/package.json` may have dependencies: they are installed for the front-end build only.
+- A function may import only files inside the app. Importing a Node built-in (`fs`, `http`, `crypto`, `buffer`, …) fails the build.
+- Importing a `.pdf`, `.docx`, `.xlsx`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.ttf`, `.otf`, `.woff` or `.woff2` file gives a `Uint8Array` of its bytes; a `.txt`, `.html`, `.csv`, `.svg` or `.xml` file gives a string.
+- Limits: 5,000 zip entries, 50 MB extracted, 5 MB per bundled function. No symlinks.
+- There are no model files: models live in Hint and are created through the Partner API (below).
+
+## `hint.app.json`
+
+```json
+{
+  "schemaVersion": 1,
+  "surfaces": {
+    "core_page": "web/dist/index.html",
+    "clinical_chart": "web/dist/chart.html",
+    "clinical_interaction": { "general": "web/dist/visit.html", "lab": "web/dist/lab.html" },
+    "partner_admin": "web/dist/admin.html"
+  },
+  "models": ["visit_note"],
+  "functions": {
+    "lookup":    { "entry": "functions/lookup.ts",    "trigger": { "type": "request",  "scope": "installation" } },
+    "approve":   { "entry": "functions/approve.ts",   "trigger": { "type": "request",  "scope": "partner" } },
+    "nightly":   { "entry": "functions/nightly.ts",   "trigger": { "type": "schedule", "scope": "installation", "cron": "0 6 * * *" } },
+    "vendor":    { "entry": "functions/vendor.ts",    "trigger": { "type": "webhook",  "scope": "installation" } },
+    "on_patient":{ "entry": "functions/on_patient.ts","trigger": { "type": "event",    "scope": "installation", "events": ["patient.updated"] } },
+    "sync_page": { "entry": "functions/sync_page.ts", "trigger": { "type": "enqueue",  "scope": "installation" } }
+  },
+  "egress": ["api.vendor.com"],
+  "connections": ["other-partner-slug"],
+  "config": ["VENDOR_API_KEY"],
+  "browserSources": { "script": ["https://cdn.example.com"], "style": ["https://fonts.googleapis.com"], "font": ["https://fonts.gstatic.com"], "frame": ["https://calendly.com"] },
+  "hintApi": { "scopes": ["patients:read", "partner_charges:write"], "pageScopes": ["patients:read"] }
+}
+```
+
+The manifest is validated strictly: an unknown key anywhere is a build error, not ignored.
+
+| Key | Rules |
+|---|---|
+| `schemaVersion` | Required, `1`. |
+| `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `clinical_interaction` may instead map interaction types (`general`, `lab`, `erx`) to pages. Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
+| `models` | Names of the app's models this revision uses. The build fails if one does not exist in the revision's environment (sandbox or live): "Models not defined in the app's sandbox schema: …". |
+| `functions` | Name (`[a-z][a-z0-9_]*`) → `{ entry, trigger }`, no other keys. `trigger.type` is `request`, `schedule`, `webhook`, `event` or `enqueue`. **`trigger.scope` is required**: `installation` or `partner` for `request`, `installation` for every other type. `schedule` needs `cron` (5 fields, read in UTC, at most every 5 minutes). `event` needs `events`, a list of Hint event names (the partner webhook event names, such as `patient.updated`). |
+| `egress` | Hostnames `hint.fetch` may call. |
+| `connections` | Product slugs of other partners whose practice credential `hint.withCredentialFetch` may use. |
+| `config` | Config names (`[A-Z][A-Z0-9_]*`) functions may read. Values are set through the Partner API, never in the manifest. |
+| `browserSources` | `script`, `style`, `font`, `frame`: https origins (no path) the page may load from. |
+| `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. |
+| `hintApi.pageScopes` | The subset the page's own `HintSDK.api` may use; each must be in `scopes` (or be the `:read` of a declared `:write`). Absent or empty = the page has no Hint API access. See [`provider-api.md`](./provider-api.md#hintsdkapi-on-apps-hosted-by-hint). |
+
+## Models and config (Partner API, partner key)
+
+Create the models a revision names **before** uploading it. The body is wrapped in `model`:
+
+```bash
+curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/models" \
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": {"name": "visit_note", "display_name": "Visit note", "schema": {
+        "fields": [
+          {"key": "external_id", "type": "string", "required": true},
+          {"key": "status", "type": "enum", "values": ["open", "closed"]},
+          {"key": "taken_on", "type": "date"},
+          {"key": "photo", "type": "file", "content_types": ["image/jpeg", "image/png"]},
+          {"key": "reviewer_note", "type": "string", "function_only": true, "sensitive": true}
+        ],
+        "key": ["external_id"]
+      }}}'
+```
+
+- `name` (`[a-z][a-z0-9_]*`) never changes; it is the path segment the page uses (`/api/apps/models/<name>`).
+- Field types: `string`, `number`, `decimal`, `boolean`, `date`, `datetime`, `currency`, `enum` (needs `values`), `file` (needs `content_types` from `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `application/pdf`; optional `max_bytes`, at most 25 MB). Optional on any field: `display`, `required`, `max_length`, `function_only` (hidden from the page, visible to functions and the Partner API), `sensitive` (a hint to mask it in UIs).
+- `key`: the fields a record is unique by **within one practice**. A create that repeats it is a conflict (409). There is no upsert.
+- `"function_only": true` on the model hides the whole model from the page.
+- `PATCH .../app/models/:id` takes the whole new schema. A field's type never changes (remove it and add a new key); a removed field keeps its old values and can come back only with the same type; the `key` cannot change once the model has records.
+- Models are per environment: a sandbox partner key creates sandbox models, used by sandbox revisions.
+
+Config values: `POST .../app/configs` with `{"config": {"name": "VENDOR_API_KEY", "value": "…", "secret": true}}`, then `PATCH .../app/configs/VENDOR_API_KEY` with `{"config": {"value": "…"}}`. A secret value is never returned by the API again, cannot be made plain, and is scrubbed from the run's log and error once read. Config is per app, not per practice.
+
+## Functions
+
+```ts
+// functions/lookup.ts
+export default async function handler(request, ctx) {
+  const patient = ctx.patient ? await hint.api('get', `/api/provider/patients/${ctx.patient.id}`) : null;
+  return { patient };
+}
+```
+
+The default export receives `(request, ctx)` and may be async. Each run gets a fresh isolate: nothing survives between runs (keep state in records).
+
+### `request`, by trigger
+
+| Trigger | `request` |
+|---|---|
+| `request` | `{ trigger: 'request', method, path: '/<name>', query, headers: { 'content-type', accept }, body }`; `body` is parsed JSON when the page sent JSON, else text, else null |
+| `schedule` | `{ trigger: 'schedule', scheduledAt }` (ISO 8601). Runs once per tick **for every installation**. |
+| `webhook` | `{ trigger: 'webhook', method, path, query, headers, body, rawBody }` (`rawBodyBase64` instead when the body is not UTF-8). Every header the sender sent, lowercased, minus cookies. Hint checks no signature: verify it yourself over `rawBody`. |
+| `event` | `{ trigger: 'event', type, method: 'POST', headers, body }`: the body and headers a partner webhook endpoint gets for that event. Runs once per event. |
+| `enqueue` | `{ trigger: 'enqueue', payload }` |
+
+### `ctx`
+
+Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attempt` (1 on the first try), `chainDepth`, `deadlineMs` (epoch ms the run must finish by), `sandbox`, `product: { id, name, … }`, and `scope`.
+
+- **`scope: 'installation'`**: `installation: { id }`, `practice: { id, name }`, `integration: { id }`. A `request` run called from a page adds `user` (with `partner_roles`), `access_context` (`standard` or `platform_support`), `browser_allow_list`, and `patient: { id }` (clinical surfaces) or `interaction: { id }` (clinical interaction).
+- **`scope: 'partner'`**: `partner: { id, name }`, plus `user`, `access_context` and `browser_allow_list` of the admin page that called it. No practice, installation or integration.
+
+### Response
+
+- Return any JSON value → `200` with it as JSON.
+- Return exactly `{ status, headers?, body }` (an integer `status`, no other keys) → that HTTP response. `body` may be a string, a `Uint8Array`/`ArrayBuffer` (sent as bytes; set `content-type`) or JSON.
+- The page receives only these headers: `content-type`, `content-disposition`, `content-language`, `cache-control`, `etag`, `last-modified`, and `x-*` other than `x-hint-*` and the security headers. Cookies and CORS are Hint's.
+- Over 1 MB → the run fails ("The response is over 1 MB").
+- **A throw, timeout or memory overrun never reaches the page as your message.** The page gets Hint's own answer, `{ "status", "message" }`: `500` "The function failed", `504` "The function went over its time limit", `500` "The function went over its memory limit". Your error message and stack are in the run's log on the Partner API. To tell the page why something failed, return a status yourself (`return { status: 422, body: { error: '…' } }`).
+- What a background run (schedule, webhook, event, enqueue) returns goes nowhere. A webhook sender always gets an empty `200` the moment Hint stores the delivery, before the function runs.
+
+### The `hint` global and other globals
+
+| Call | Scope | What it does |
+|---|---|---|
+| `hint.data.<model>.list(query)` · `.get(id)` · `.create(data, { links })` · `.update(id, data, { links })` · `.delete(id)` | installation | The app's records for this installation's practice, function-only fields included. `list` takes the records query (below) with `limit` up to 1,000 (default 10) and `patient: 'pat-…'` for records linked to a patient. `get` resolves null when there is none. `hint.data.model('name')` reaches a model whose name is a method name. |
+| `hint.data.<model>.createMany(rows)` · `.deleteWhere(filter)` · `hint.data.batch([{ action, model, id?, data?, links? }])` | installation | Function-only writes. `createMany` takes at most 500 `data` objects; `deleteWhere` takes the list query's `filter` and refuses a filter that matches more than 1,000 records; `batch` takes at most 100 writes (`action` is `create`, `update` or `delete`) in one transaction: one failure and none land. |
+| `hint.api(method, path, params)` | installation | A `/api/provider/*` request run inside Hint as the installation (and as the user, when a page called the function). Resolves with the parsed body; a non-2xx rejects with `HintApiError` (`status`, `body`, `requestId`). `params` is the query for GET/DELETE and the JSON body otherwise; never put a query string in `path`. Needs a `hintApi.scopes` entry for the path's resource: "hint.api: the app does not declare the patients:read scope". |
+| `hint.api.response(method, path, params)` | both | Resolves with `{ status, headers, data }` whatever the status. |
+| `hint.api.list(path, params, { maxRows })` | both | Every row of a list endpoint, 100 per page, 1,000 rows unless asked, at most 10,000. Each page counts as one call. |
+| `hint.api(method, path, params, { installation: 'inst-…' })` | partner | Runs the call as that installation of this app. Required in partner scope (without it the call throws); refused in installation scope. Another app's installation answers 404, one not installed (removed, deactivated, pending, onboarding) 409. |
+| `hint.partnerApi(method, path, params)` + `.response` / `.list` | partner | Any public Partner API endpoint (`/api/partner/*`), as the user who opened the admin page; anything the public Partner API does not list is refused. |
+| `hint.fetch(url, { method, headers, body, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` (`body` is text; parse JSON yourself). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or the body is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB, 5 s to connect and 5 s to read. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
+| `fetch`, `Headers`, `Response` | both | A standard `fetch` over `hint.fetch`, so fetch-based libraries work under the same rules. No streaming. |
+| `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL. Throws when the practice has no usable connection. |
+| `hint.config.get(name)` · `hint.config.names()` | both | A declared config value (null when unset); an undeclared name throws. |
+| `hint.functions.enqueue(name, payload, { key, delaySeconds })` | installation | Starts an `enqueue` function in the same installation, with no user. Resolves `{ id, deduplicated }`. `key` dedupes while a run with that key is still queued; `delaySeconds` up to 7 days; payload up to 64 KB; at most 5 enqueues deep. |
+| `hint.webhooks.url(name)` | installation | This installation's inbound URL for a `webhook` function (`https://api.hint.com/api/apps/webhooks/<token>`), to register with the vendor. |
+| `hint.log(level, message, data)` · `console.log/info/debug/warn/error` | both | The run's log: levels `debug`, `info`, `warn`, `error`; 200 lines or 32 KB, then truncated. Secret config values are scrubbed. |
+| `hint.now()` | both | The current time as a `Date`. |
+| `crypto.randomUUID()`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` | both | Standard. |
+
+**Not available:** `setTimeout`/`setInterval` (use `retry` on `hint.fetch`, or `hint.functions.enqueue` with `delaySeconds`), Node built-ins, `process.env`, `Buffer`, `WebAssembly`, `crypto.subtle`. Calling a `hint.*` method the run's scope lacks throws ("hint.data is not available here").
+
+**Host calls run one at a time.** `Promise.all` over `hint.*` calls gives no parallelism; it only costs memory.
+
+`hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null.
+
+### Limits per run
+
+| | Request runs | Background runs |
+|---|---|---|
+| Time | 10 s | 60 s |
+| Memory | 128 MB | 128 MB |
+| `hint.fetch` + `hint.withCredentialFetch` | 10 calls | 10 calls |
+| `hint.api` (all installations together) | 100 calls | 100 calls |
+| `hint.partnerApi` | 100 calls | n/a |
+| `hint.api` / `hint.partnerApi` response | 5 MB | 5 MB |
+| Request body from the page or a webhook | 256 KB | 64 KB payload (enqueue) |
+| Response | 1 MB | (ignored) |
+| Log | 200 lines / 32 KB | 200 lines / 32 KB |
+
+Outside rate limits do not apply to `hint.api` inside a function; the per-run caps do.
+
+### Retries
+
+A background run that ends `error`, `timeout` or `oom` is retried as a new run with `ctx.attempt` one higher, after 30 s, 2 min, 10 min and 30 min (5 attempts in all). `egress_denied` and `rejected` runs are not retried, nor is a run whose `hint.api` found the installation's key deactivated (the practice uninstalled). Request runs are never retried. Write background functions so a retry is harmless: create with the model's `key` and treat `'conflict'` as done.
+
+## The page
+
+The page is plain static files from `web/dist/`, served at the app's `<ident>.hintapps.com` site and embedded by Hint in a frame. Hint sets its Content-Security-Policy from the manifest on every deploy:
+
+- Scripts only from the site itself, `https://api.hint.com` and `browserSources.script`. **No inline `<script>`** and no inline event handlers: put the code in a `.js` file.
+- `fetch`/XHR only to the site itself and `https://api.hint.com` (plus Hint's file storage). The page cannot call third parties: do that in a function.
+- Styles from the site, `browserSources.style`, and inline styles. Fonts from the site and `browserSources.font`. Images from the site, `data:`, `blob:` and Hint's file storage. Frames only from `browserSources.frame`.
+
+Load the SDK from the Hint API:
+
+```html
+<script src="https://api.hint.com/hint-sdk.js"></script>
+<script src="app.js"></script>
+```
+
+`HintSDK.init`, `HintSDK.user`, `HintSDK.currentPatient`, `HintSDK.interaction`, resizing and the fragment helpers work as on any app ([`provider-api.md`](./provider-api.md#hint-js-sdk)). A Hint App also gets:
+
+| Call | What it does |
+|---|---|
+| `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504) or never started (503). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired) or after 60 s. A 429 is retried for you. |
+| `HintSDK.api(method, path, params)` · `.response` · `.list` | `/api/provider/*` from a practice page, as the pane's session, within `hintApi.pageScopes`. Same contract as `hint.api`; rejects with `HintSDK.ApiError`. |
+| `HintSDK.partnerApi(method, path, params)` · `.response` · `.list` | The public Partner API from the `partner_admin` page, as the user who opened it. |
+
+Each of these rejects at once with `code: 'not_hosted_by_hint'` on a page Hint does not host (local files, another server).
+
+A practice page calls only `"scope": "installation"` request functions and the admin page only `"scope": "partner"` ones; the other kind is a 404.
+
+### The session token
+
+Hint opens the page with an app session token in the URL fragment: `#session=<token>`. The SDK reads it itself. For direct calls to `/api/apps/*`, send it as a bearer token:
+
+```js
+const token = new URLSearchParams(location.hash.slice(1)).get('session');
+const session = await fetch('https://api.hint.com/api/apps/session', {
+  headers: { Authorization: `Bearer ${token}` },
+}).then((r) => r.json());
+```
+
+`GET /api/apps/session` answers `{ id, surface, scope, app, user, practice, integration, installation, product, access_context, browser_allow_list }`, plus `patient` on clinical surfaces and `interaction` on a clinical interaction. Several surfaces can share one page; branch on `surface`. On `partner_admin` it answers `partner` instead of `practice`, `integration` and `installation` (see below). The token works while the portal session that opened the pane is active and the pane was used in the last 8 hours; reloading the pane issues a new one. Never store or log it.
+
+### The page's records API
+
+On a practice page, the token reads and writes this practice's records (not function-only models or fields):
+
+| Call | What it does |
+|---|---|
+| `GET /api/apps/models/<model>` | List. `filter[field]=v` or `filter[field][op]=v` (`eq`, `in` comma-separated up to 100, `gt`, `gte`, `lt`, `lte`; declared fields only), `sort=field` or `-field` (default `created_at`), `updated_at[gt]=<iso>` with `include_deleted=true` to poll for changes, `patient=pat-…`, `limit` (default 10, at most 100), `offset`. `X-Count` header. |
+| `GET /api/apps/models/<model>/<id>` | One record. |
+| `POST /api/apps/models/<model>` | `{ "data": {…}, "links": [{ "linkable": { "id": "pat-…" } }] }` → 201. |
+| `PATCH /api/apps/models/<model>/<id>` | `{ "data": {…} }` changes only the named fields; `links` replaces the links when sent. |
+| `DELETE /api/apps/models/<model>/<id>` | Soft delete → 204. |
+| `POST /api/apps/models/<model>/uploads` | `{ field, filename, content_type, byte_size, checksum }` (`checksum` is the base64 MD5 of the bytes) → `{ file: { id }, upload: { url, headers } }`. PUT the bytes to `url` with exactly those `headers`, then write `file.id` into the record's file field. |
+
+A record renders as `{ id, model, data, links, created_at, updated_at, deleted_at }`. A file field renders as `{ id, filename, content_type, byte_size, url, expires_at }`; the `url` lasts 5 minutes, so read the record again for a fresh one. There is no batch on the page. Live updates are polling with `updated_at[gt]`.
+
+### Throttles per page token
+
+All `/api/apps/*`: 100 per 10 s and 3,000 per 10 min. On top of that: function calls 20 per 10 s, polls for their results 60 per 10 s, `HintSDK.api` 50 per 10 s, `HintSDK.partnerApi` 50 per 10 s. At most 10 request runs queued or running per installation (from all its practice pages together); past that, a call is a 429 that the SDK retries. Webhook URLs take 300 deliveries a minute each.
+
+## Partner admin page and partner-scope functions
+
+A Hint App can give the partner's own staff a page that works across every installing practice, for example to review, approve or charge. Declare it as the `partner_admin` surface and place it like any other surface. It opens as an **Admin** tab on the product in the partner portal, for the partner's users and for Hint support. Practices never see it.
+
+- **Session:** `GET /api/apps/session` on this page answers `{ id, surface: "partner_admin", scope: "partner", app, partner: { id, name }, product, user, access_context, browser_allow_list }`. There is no practice, installation or patient. `access_context` is `standard` for the partner's users and `platform_support` for Hint support, so the page can hide writes from support if it wants to.
+- **`HintSDK.partnerApi(method, path, params)`**, with `.response` and `.list`, calls the public Partner API (`/api/partner/*`) from the page, with the same contract as `HintSDK.api`. Hint runs each call as a key that belongs to the page's session and the user who opened it, so no API key reaches the browser and every call is audited to that user. Endpoints the public Partner API does not list are refused with 403.
+- **Partner-scope functions:** a `request` function whose trigger says `"scope": "partner"` runs for the admin page, with no practice. It has `hint.partnerApi`, `hint.api(…, { installation })`, `hint.config` (secrets included), `hint.fetch` to declared egress and `hint.log`. It has no `hint.data`, `hint.functions`, `hint.webhooks` or `hint.withCredentialFetch`: read and write app records with `hint.partnerApi` on `/api/partner/products/:product_id/app/records` ([`api-conventions.md`](./api-conventions.md#custom-app-records-hint-apps)), and list the app's installations, with each one's practice, with `GET /api/partner/installations?partner_product=:product_id`.
+- **Limits:** at most 10 partner-scope runs queued or running per admin page, and 20 per app across all its pages; past either, the call is a 429.
+
+## Deploy
+
+Uploading requires `custom_apps_enabled: true` on the partner, as for any hosted app.
+
+```bash
+zip -r /tmp/hint-app.zip . -x 'web/node_modules/*' 'web/dist/*'
+curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/revisions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -F "code_archive=@/tmp/hint-app.zip;type=application/zip"
+```
+
+Poll `GET .../app/revisions` (a bare array) for the revision's `status`:
+
+| `status` | Meaning |
+|---|---|
+| `pending` → `pushed` | The source was accepted and stored. |
+| `building` | Hint is checking the manifest and bundling the functions. |
+| `built` | The functions are ready, and Hint is deploying the page (usually under a minute). The revision goes live for **every installation** as soon as that deploy finishes. |
+| `build_failed` | The manifest, a model, `package.json` or a function bundle was refused. |
+| `failed` | The upload itself was refused (for example a server app, or no `hint.app.json` at the root). |
+
+The newest `built` revision whose page has deployed is live; there is no promote step. `service_url` on the revision is the site; open `<service_url>/<page path after web/dist/>` to see the new build. The API does not return the build log yet: when a revision ends `build_failed`, check the causes above (an invalid or unknown manifest key, a model the manifest names that is missing in that environment, `dependencies` in the root `package.json`, an import of a Node built-in or of a file outside the app, a function bundle over 5 MB, a `cron` more frequent than 5 minutes) and contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id if none applies.
+
+### Place the surfaces
+
+After the first upload, place each surface with `POST .../app/surfaces` (`{"surface": {"type": "core_page", "core_page_icon": …, "core_page_icon_label": …}}`, the same fields as a server app's surfaces, **without `source_url`**: Hint serves the page the live manifest declares for that type). Place `partner_admin` the same way. A build warns when the manifest declares a surface no placed surface shows. Placing before the first upload fails, because the app is not yet a Hint App and a server surface needs a `source_url`.
+
+### Install
+
+A practice installs the app from the marketplace as usual. Hint connects the installation itself: there is no handshake, redirect, `/hint/connect/:code` or practice API key. The app is ready in that practice as soon as the install finishes. In a sandbox, install it in two practices: a Hint App must work unchanged for any practice.
+
+## Debugging
+
+`GET /api/partner/products/$PRODUCT_ID/app/invocations` lists runs, newest first (`function_name`, `status`, `trigger`, `limit` ≤ 100, `offset` filters). Each run has `function_name`, `trigger`, `scope`, `status` (`queued`, `running`, `ok`, `error`, `timeout`, `oom`, `egress_denied`, `rejected`), `attempt`, `started_at`, `duration_ms`, `memory_peak_bytes`, `outbound_calls`, `api_calls`, `partner_api_calls`, `error_message` (the thrown message and its JavaScript stack), `log` and `installation` (null for partner-scope runs). `GET .../app/invocations/:id` shows one. The function's `ctx.invocationId` is the run's id, so log it with anything you report.
+
+There is no local mode: the page only works inside Hint, and functions run only on Hint. Develop against a sandbox partner and practice, and keep pure logic in plain modules you can unit test with any JavaScript test runner.

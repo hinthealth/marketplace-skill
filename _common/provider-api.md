@@ -335,7 +335,7 @@ Every SDK field is fixed for the lifetime of the surface, `currentPatient` inclu
 
 ### `HintSDK.api` on apps hosted by Hint
 
-On an app Hint hosts, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend.
+On an app Hint hosts, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend. The rest of a Hint App's page and function contract (`HintSDK.functions`, `hint.api` in functions, limits) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
 
 **The page reads what you grant it; writes belong in functions unless you opt in.** The page runs in the practice user's browser, so anyone signed in to that practice can make its calls from the console. `hint.app.json` therefore holds two lists:
 

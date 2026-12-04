@@ -8,7 +8,7 @@ Ask the user: **what do you want to do?** Match their answer to one of the rows 
 
 | Goal | Sub-skill | Install URL |
 |---|---|---|
-| Build & deploy a new partner app from scratch | `create-app` | https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md |
+| Build & deploy a new partner app from scratch (a server app, or a Hint App that runs entirely on Hint) | `create-app` | https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md |
 | Push an update to an already-deployed app | `create-app` ([Deploying Updates](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md#deploying-updates) section) | Same file as create-app — jump straight to the "Deploying Updates" section near the bottom. |
 | Add marketplace support to an existing codebase | `retrofit` | https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/retrofit/SKILL.md |
 | Audit security + marketplace-contract compliance on a deployed app | `audit` | https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/audit/SKILL.md |

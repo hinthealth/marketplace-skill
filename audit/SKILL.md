@@ -6,6 +6,8 @@ The audit only reads — it never PATCHes anything. Output is a structured repor
 
 ## When to use this
 
+> **Server apps only.** These checks cover apps that run their own server (Hosted or Self-hosted): handshake, connect, session storage. A Hint App (one with `hint.app.json`) has none of those; check it against [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md) and its run log (`GET /api/partner/products/:product_id/app/invocations`) instead.
+
 - The partner just finished building or retrofitting their app and wants a sanity check before opening a release.
 - A new dev joined the partner's team and wants to confirm the previous owner's implementation is correct.
 - Something's broken in production and the partner is trying to triage whether it's a marketplace contract issue, an API auth issue, or something else.

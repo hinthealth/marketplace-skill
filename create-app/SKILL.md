@@ -35,9 +35,11 @@ Ask the user three things:
    - **Clinical Interaction** (`clinical_interaction`) — appears within clinical workflows, in the context of a specific patient/interaction. Best for clinical tools, lab viewers, and patient-specific features. Receives patient context via `HintSDK.currentPatient` and `HintSDK.interaction`. Set `interaction_type` to choose where it opens: `general` (the default) starts a standalone partner interaction from the command palette and the Interactions widget; `lab` appears as a tab inside the Lab Order interaction instead; `erx` appears as a tab inside a new Rx (prescription) interaction. An app may register one of each, so a lab or prescribing tool can also offer a general entry point.
    - **Clinical Chart** (`clinical_chart`) — embedded inside the patient chart view, alongside Hint's native chart sections. Best for chart-resident widgets (latest labs, risk scores, care plan summaries) that should always be visible whenever the practitioner has a chart open, not just during an active interaction. Receives `HintSDK.currentPatient` (no `interaction` since the surface lives outside the interaction timeline).
    - **Settings** (`settings`) — embedded inside the practice's settings area, alongside Hint's own configuration tabs. Best for partner-specific configuration UI (API keys the practice needs to enter, feature toggles, sync schedules, etc.). The surface is labeled via `settings_label` on the API (defaults to the app name).
+   - **Partner admin** (`partner_admin`, **Hint App only**) — a page for the partner's own staff, opened from an **Admin** tab on the product in the partner portal, that works across every practice that installed the app (review, approve, charge, export). Practices never see it. Usually added next to one of the practice surfaces above.
 
 3. **How do you want to host it?**
    - **Hosted** — Hint generates the app and runs it on Hint-managed infrastructure. Easiest path; you write nothing yourself. Pick this unless you have a specific reason not to. Hosted Mode runs `node server.js` and currently supports Node.js only. Hint has to enable hosting (custom apps) for the partner first; Step 1 checks this before anything is built.
+   - **Hint App** — Hint runs the whole app: a static front end, server-side functions in Hint's JavaScript runtime, and records stored in Hint. There is no server, database, handshake or API key in the app's code, and the app can add a `partner_admin` page for the partner's own staff that works across every practice. Pick this for a new app whose server would only call the Hint API, call a few outside APIs, and store per-practice data. Like Hosted, Hint has to enable hosting (custom apps) for the partner first. The contract is [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md).
    - **Self-hosted** — You already have (or will deploy) the app on your own infrastructure (Vercel, your AWS account, a VM, wherever). The skill only registers your URLs with Hint and confirms the marketplace contract. Any stack works.
 
 The mode the user picks determines which path the skill follows after the shared setup. Hold onto the answer — you'll branch on it after Step 2.
@@ -73,7 +75,7 @@ From the response, extract whichever of these are present (fresh sandbox partner
 
 - **`true`** → continue.
 - **`false` or missing, and the user picked Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
-- **`false` or missing, and the user picked Hosted (or came in via managed-hosted mode)** → stop here and don't build the app or suggest Hosted Mode. Tell the user that hosting isn't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. In managed-hosted mode there's no other path, so end the session once they have the next step. When support confirms, re-run this GET to see `custom_apps_enabled: true` before continuing.
+- **`false` or missing, and the user picked Hosted or Hint App (or came in via managed-hosted mode)** → stop here and don't build the app or suggest Hosted Mode. Tell the user that hosting isn't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. In managed-hosted mode there's no other path, so end the session once they have the next step. When support confirms, re-run this GET to see `custom_apps_enabled: true` before continuing.
 
 Then look up the partner's product — every app endpoint is scoped to a `product`, so you need its id before doing anything else:
 
@@ -127,6 +129,7 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" \
 **Branch on the mode the user picked in Getting Started:**
 
 - **Hosted** → continue with Steps 3-5 in **Hosted Mode** below, then run the shared **Step 6: Configure Marketplace Settings**.
+- **Hint App** → jump to **[Hint App Mode](#hint-app-mode)**. It places its own surfaces, so it skips Step 6 and rejoins at **Step 6.5: Configure the Marketplace Listing**.
 - **Self-hosted** → jump to **Self-Hosted Mode** (right after the Hosted Mode steps), then run the shared **Step 6: Configure Marketplace Settings**.
 
 ---
@@ -255,6 +258,44 @@ Only escalate if 502s persist past ~2 minutes, or if you see a 4xx (which indica
 If the revision flips to `status: failed`, the platform refused the deploy (typical reasons: Hosted Mode not enabled for the partner (`custom_apps_enabled: false`); partner not yet approved for production deploys; partner product type is not `app`; push failure). Contact Hint support (devsupport@hint.com) with the revision id.
 
 Save the live URL as `$APP_URL` and skip past Self-Hosted Mode to **Step 6: Configure Marketplace Settings**.
+
+---
+
+# Hint App Mode
+
+Hint runs the app: it builds and hosts the page, runs the functions, and stores the records. Read [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md) in full before writing anything; it is the contract every step below relies on. Skip this section for Hosted and Self-hosted apps.
+
+None of the server-app material applies here: no `server.js`, handshake, `/hint/connect/:code`, practice access token, `DATABASE_URL`, provider proxy or services. Don't copy anything from [`_common/node-template.md`](../_common/node-template.md).
+
+## Step H3: Design the data and create the models
+
+Decide what the app stores per practice, and create each model with `POST /api/partner/products/$PRODUCT_ID/app/models` ([body and field types](../_common/hint-app-runtime.md#models-and-config-partner-api-partner-key)). Give a model a `key` when a record mirrors something with an id of its own (a vendor's id, a patient plus a date), so a retried function cannot create it twice. Mark fields the practice's browser must never see `function_only`, and personal data `sensitive`. Create the models before the first upload: a revision whose manifest names a missing model fails its build.
+
+If the functions need outside credentials, store them as secret config now: `POST .../app/configs` with `{"config": {"name": "VENDOR_API_KEY", "value": "…", "secret": true}}`. Ask the partner for the value; never write it into the code, the manifest or a log.
+
+## Step H4: Write the app
+
+Build the package layout in a temp directory:
+
+1. `hint.app.json` with `schemaVersion: 1`, the surfaces the user picked (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
+2. `web/package.json` with a `build` script that writes `web/dist/` (a plain copy step is enough for a no-framework page). Put all page code in `.js` files: the page's security policy blocks inline scripts. Load `https://api.hint.com/hint-sdk.js`, call `HintSDK.init`, read where the page is from `GET /api/apps/session`, and call the app's functions with `HintSDK.functions.call`. Apply [`_common/brand-styles.md`](../_common/brand-styles.md) and its responsive and empty-state patterns, as for any surface.
+3. One file per function under `functions/`, each with a default export `(request, ctx) => …`. Do outside calls, writes to the Hint API and anything that needs a secret in functions, not on the page. Use `hint.data` for the app's records, `hint.api` for Hint data, `hint.fetch` for declared hosts. No npm packages and no Node built-ins: write small helpers by hand, or commit pure-JS library source under `vendor/`.
+
+Before writing Hint API calls, read [`_common/provider-api-fields.md`](../_common/provider-api-fields.md) for the response-shape gotchas; they apply to `hint.api` exactly as to any other client.
+
+## Step H5: Deploy
+
+Zip the folder with `hint.app.json` at the root and upload it as a revision, then poll `GET .../app/revisions` until the revision is `built` (or `build_failed` / `failed`). Commands, the status table and the build-failure causes are in [Deploy](../_common/hint-app-runtime.md#deploy). Once `built`, the page deploys within about a minute and the revision is live for every installation.
+
+## Step H6: Place the surfaces
+
+Place each surface the manifest declares with `POST .../app/surfaces`, after the first upload and **without `source_url`** ([Place the surfaces](../_common/hint-app-runtime.md#place-the-surfaces)). The rest of Step 6's surface guidance still applies: the `core_page` sidebar icon and label, `interaction_type` and titles for `clinical_interaction`, `settings_label`, `browser_allow_list` on the app for camera, microphone or geolocation, and `post_activation_action: "redirect_to_core_page_surface"` on the product when the app has a `core_page`. Skip Step 6's `auth_type`, `redirect_url` and handshake URL: a Hint App has none.
+
+Then continue with **Step 6.5: Configure the Marketplace Listing**.
+
+## Step H7: Verify
+
+Install the app in the sandbox practice (Step 7's install steps), open each surface, and exercise every function. Check each run on `GET /api/partner/products/$PRODUCT_ID/app/invocations` for its `status`, `log` and `error_message`. Install it in a second sandbox practice too: a Hint App must work unchanged for any practice. Report the summary as in Step 7, with `Hosting: Hint App`, the functions and their triggers instead of routes, and the models.
 
 ---
 
@@ -528,6 +569,8 @@ curl -L "$DL" -o "$REV_ID.zip"
 
 Response shape: `{ "url": "https://...", "expires_at": "<iso8601>" }`. Request a fresh URL if it expires. Revisions created via the vibe-code path have no uploaded archive and return 404.
 
+**Hint App Mode** — upload the new zip as a revision exactly as in [Step H5](#step-h5-deploy). A schema change is a `PATCH .../app/models/:id` with the whole new schema, made before the upload that needs it. Placed surfaces and config stay as they are.
+
 **Self-Hosted Mode** — the partner deploys to their own infrastructure however they normally do; nothing changes on Hint's side. If the partner moves the app to a new URL, re-run the URL-registration calls from Step 6 with the updated `$APP_URL`.
 
 ## Troubleshooting
@@ -542,6 +585,10 @@ Response shape: `{ "url": "https://...", "expires_at": "<iso8601>" }`. Request a
 - **Handshake fails with 401** — Most common cause: `HINT_WEBHOOK_SECRET` on the deployed service doesn't match the backend's current **Webhooks Signature Key** in the Partner Portal (visible under Webhook Settings). If the partner ever rotated that key, the env var on the service is now stale — re-push env vars via `PATCH /api/partner/products/$PRODUCT_ID/app/services/:id` to pick up the current value. The template's verifier logs the last 4 chars of the env var on mismatch — compare against the portal's current key.
 - **Headless connect fails** — The API URL env var may not point to the correct Hint API instance.
 - **Embedded page doesn't load** — Verify the surface exists and the `source_url` matches `$APP_URL` + the correct route for the surface type.
+
+- **(Hint App) Revision ends `build_failed`** — The API does not return the build log yet. Check the causes listed under [Deploy](../_common/hint-app-runtime.md#deploy), fix the package and upload again; if none applies, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id.
+- **(Hint App) A function call answers `500` "The function failed"** — The function threw. Its message and stack are in `error_message` on `GET /api/partner/products/$PRODUCT_ID/app/invocations`; the page never sees them.
+- **(Hint App) The page is blank or a script is refused** — The page's security policy blocked it: inline scripts are never allowed, and outside scripts, styles, fonts and frames must be listed in `browserSources`. The browser console names the blocked resource.
 
 ### Viewing logs
 

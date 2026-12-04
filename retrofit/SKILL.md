@@ -4,6 +4,8 @@ Audits the partner's existing application against the Hint marketplace contract 
 
 ## When to use this
 
+> **Server apps only.** Retrofit keeps the partner's server. To rebuild an app as a Hint App, which runs entirely on Hint with no server, use [`create-app`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md)'s Hint App mode and port the logic into functions ([`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md)).
+
 The partner already has a working web app and wants to surface it inside Hint. Two flavors:
 
 - **Hosted by Hint**: the partner's code lives in their repo; Hint deploys it on Hint-managed infrastructure. After retrofit, push via `POST /partner/products/:product_id/app/revisions`. Hosted mode runs `node server.js` and currently supports Node.js only — other stacks must go Self-hosted.
