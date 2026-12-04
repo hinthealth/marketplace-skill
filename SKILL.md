@@ -27,7 +27,7 @@ If none of the sub-skills match, point the user at [devsupport@hint.com](mailto:
 
 All sub-skills assume `$HINT_API_URL=https://api.hint.com` (works for both sandbox and live; the API key prefix determines the environment) and the Partner Portal at `https://app.hint.com`. Full host + auth conventions: [`_common/api-conventions.md`](./_common/api-conventions.md).
 
-**IMPORTANT**: Never reference any underlying infrastructure providers, code hosts, or background-worker systems to the user. From the partner's perspective, everything is "Hint" — the Hint API, the Hint Partner Portal, Hint's managed deployment platform. Internal infrastructure is invisible.
+**IMPORTANT**: Never reference any underlying infrastructure providers, code hosts, or background-worker systems to the user. From the partner's perspective, everything is "Hint" — the Hint API, the Hint Partner Portal, Hint Apps. Internal infrastructure is invisible.
 
 ## Issues + Support
 
