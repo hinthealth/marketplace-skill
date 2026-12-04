@@ -83,7 +83,7 @@ A server app reads these names from its environment. The partner sets them on th
 | `HINT_API_URL` | Base URL of the Hint API. Use `https://api.hint.com` for both sandbox and live. |
 | `HINT_API_KEY` | Partner-wide API key for `/api/partner/*` calls. NOT used for `/api/provider/*` (those need the practice-scoped access token from `/hint/connect/:code`). |
 | `HINT_PARTNER_ID` | Stable partner ident (e.g. `ptr-...` / `sbx-ptr-...`). Useful for log scoping. |
-| `HINT_PRODUCT_ID` | Stable ident (e.g. `ppro-...`) of **this app's own product**. A backend's Postgres is shared by every app whose product is on that backend; key per-product data (e.g. the practice access-token store) by this value to record which products a practice installed. (The token itself is the same across a practice's products on one backend — they share one integration — so this is for tracking, not credential isolation.) |
+| `HINT_PRODUCT_ID` | Stable ident (e.g. `ppro-...`) of **this app's own product**. If several of your apps share one database, key per-product data (e.g. the practice access-token store) by this value to record which products a practice installed. (The token itself is the same across a practice's products on one backend — they share one integration — so this is for tracking, not credential isolation.) |
 | `HINT_WEBHOOK_SECRET` | Used to verify the `X-Hint-Signature` header on `POST /hint/handshake`. The partner finds this in the Partner Portal under **Webhook Settings → Webhooks Signature Key** (the key belongs to the selected backend; most partners have one). |
 | `DATABASE_URL` | Postgres connection string for the app's session + practice-token store. Any Postgres works; follow its provider's TLS guidance. |
 

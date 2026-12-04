@@ -120,8 +120,8 @@ async function ensureSchema(attempt = 1) {
     // yet (Hint POSTs /hint/connect/:code at install, BEFORE the user
     // opens the iframe). getSession() joins this table.
     //
-    // A backend's Postgres is shared by every app whose product is on that
-    // backend, and a practice's installs there share one integration — so the
+    // Several of your apps can share this database, and a practice's installs
+    // of your products on one backend share one integration — so the
     // access token is the SAME across those products. Keying by product just
     // records which products a practice installed; the token is identical for
     // all. HINT_PRODUCT_ID is this app's own product ('' when unset).
