@@ -42,16 +42,11 @@ Full template-side code is documented in [`node-template.md` § "Calling Hint's 
 
 ## Calling another installed partner's API
 
-A practice usually has several partners installed, and your app can call one of their
-APIs on the practice's behalf using the credential that partner issued the practice.
-`GET /api/provider/partner_credentials` lists what is available and
-`GET /api/provider/installations/<product_slug>/credential` returns one.
-
-The credential is a secret and must stay server-side — the template's
-`/hint/api/provider/*` proxy refuses the fetch path for that reason. Full contract,
-the `call_path` branch, and the rules that keep it safe are in
-[`partner-credentials.md`](./partner-credentials.md). Read that before writing any
-cross-partner code.
+A practice usually has several partners installed. A Hint App function can call one
+of their APIs on the practice's behalf with `hint.withCredentialFetch`: Hint attaches
+the credential that partner issued the practice, and the function never holds it. Full
+contract in [`partner-credentials.md`](./partner-credentials.md). A self-hosted app
+cannot borrow a practice's credential for another partner.
 
 ## Endpoint discovery
 

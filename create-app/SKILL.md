@@ -6,7 +6,7 @@ Build and deploy a fully working partner app to the Hint marketplace. This skill
 
 Set `$HINT_API_URL=https://api.hint.com` for both sandbox and live work (Partner Portal at `https://app.hint.com`). Full conventions: [`_common/api-conventions.md`](../_common/api-conventions.md).
 
-**IMPORTANT**: Don't name underlying infrastructure providers, code hosts, or background-worker systems in any user-facing copy you generate (READMEs, install instructions, error messages, descriptions). Refer to the platform as "Hint" — the Hint API, Hint Partner Portal, Hint's managed deployment platform. A Hint App's page is served at `<ident>.hintapps.com` — a Hint-owned domain — so the URL itself doesn't leak the underlying provider.
+**IMPORTANT**: Don't name underlying infrastructure providers, code hosts, or background-worker systems in any user-facing copy you generate (READMEs, install instructions, error messages, descriptions). Refer to the platform as "Hint" — the Hint API, Hint Partner Portal, Hint Apps. A Hint App's page is served at `<ident>.hintapps.com` — a Hint-owned domain — so the URL itself doesn't leak the underlying provider.
 
 ## Getting Started
 
