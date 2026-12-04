@@ -155,17 +155,18 @@ for the complete list of standard types.
 the charge item's price, or 0 if it has none. If no charge item visible to the practice
 matched, the charge comes back with `price_defaulted: true`: nobody chose that price.
 Sending a price, including an explicit 0, always gives `false`, so send
-`"price_in_cents": 0` for a free service.
+`"price_in_cents": 0` for a free service. While issuing is blocked for the practice
+(below), a charge whose patient's membership sets a flat rate for it (e.g. $5 for all
+labs) takes that rate as its price and comes back with `false`.
 
 To clear it, `PATCH /api/provider/customer_invoices/:id/charges/:id` with
 `price_in_cents` (0 included) while the invoice is `draft`. It only clears when the
 price is applied: a price ignored on an issued invoice, a discounted charge, or a
 package or prepaid item leaves `price_defaulted` as it was. A charge on a sponsor
 invoice can only be repriced by the practice in Hint. Clients cannot set `price_defaulted` directly.
-While issuing is blocked for the practice (below), a different price for a defaulted
-charge with a coverage discount returns 422 instead of being ignored. The practice
-removes the discount in Hint first, or the app deletes the charge and creates it again
-with `price_in_cents`.
+While issuing is blocked for the practice (below), a defaulted charge with a coverage
+discount is the exception: it takes the new price, and the patient's coverage is
+applied to that price.
 
 Practices can have issuing blocked while an invoice holds a defaulted charge. Then
 `POST /api/provider/customer_invoices/:id/issue` returns 400 with `code: "bad_request"`
