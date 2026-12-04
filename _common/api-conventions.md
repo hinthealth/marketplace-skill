@@ -76,26 +76,16 @@ If a partner app shows "no records" and the practice expects to see some, check 
 
 ## Reserved env vars
 
-Hint sets these automatically on every Hosted-Mode deploy. Self-Hosted Mode apps set them themselves. Partner-supplied values for these keys are ignored on Hosted Mode.
+A server app reads these names from its environment. The partner sets them on their deployment; keep the names exact.
 
 | Var | Purpose |
 |---|---|
 | `HINT_API_URL` | Base URL of the Hint API. Use `https://api.hint.com` for both sandbox and live. |
 | `HINT_API_KEY` | Partner-wide API key for `/api/partner/*` calls. NOT used for `/api/provider/*` (those need the practice-scoped access token from `/hint/connect/:code`). |
 | `HINT_PARTNER_ID` | Stable partner ident (e.g. `ptr-...` / `sbx-ptr-...`). Useful for log scoping. |
-| `HINT_PRODUCT_ID` | Stable ident (e.g. `ppro-...`) of **this app's own product**. A backend's Postgres is shared by every app whose product is on that backend; key per-product data (e.g. the practice access-token store) by this value to record which products a practice installed. (The token itself is the same across a practice's products on one backend — they share one integration — so this is for tracking, not credential isolation.) |
+| `HINT_PRODUCT_ID` | Stable ident (e.g. `ppro-...`) of **this app's own product**. If several of your apps share one database, key per-product data (e.g. the practice access-token store) by this value to record which products a practice installed. (The token itself is the same across a practice's products on one backend — they share one integration — so this is for tracking, not credential isolation.) |
 | `HINT_WEBHOOK_SECRET` | Used to verify the `X-Hint-Signature` header on `POST /hint/handshake`. The partner finds this in the Partner Portal under **Webhook Settings → Webhooks Signature Key** (the key belongs to the selected backend; most partners have one). |
-| `DATABASE_URL` | Postgres connection string (only present when the auto-provisioned sibling database is connectable). See [`DATABASE_URL` and TLS](#database_url-and-tls). |
-
-### `DATABASE_URL` and TLS
-
-On Hosted Mode, `DATABASE_URL` points at the sibling database over a private network: an internal host, no port, no `sslmode`. The database has no public access, so only services in Hint's hosting environment can reach it.
-
-- **Default:** use the URL as-is. The connection is unencrypted on the private network, which is acceptable.
-- **To encrypt anyway:** pass `ssl: { rejectUnauthorized: false }` to the client, e.g. `new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } })`. The server's certificate is self-signed and cannot be verified, so this encrypts without authenticating the server; the private network is what protects the connection. This setting on the database client is expected, not a vulnerability.
-- **Do not add `sslmode` to the URL.** node-postgres treats `sslmode=require` (and `verify-full`) as full verification, which fails on the self-signed certificate, and URL parameters override the client's `ssl` option. `sslmode=no-verify` works only in node-postgres and breaks libpq-based clients (psql, Ruby `pg`, psycopg).
-
-Self-Hosted Mode apps bring their own database and follow their provider's TLS guidance.
+| `DATABASE_URL` | Postgres connection string for the app's session + practice-token store. Any Postgres works; follow its provider's TLS guidance. |
 
 ## Webhook event subscriptions
 
@@ -135,15 +125,9 @@ Returns a flat array of `resource.action` strings (e.g. `["company.created", "cu
 
 The `object` field carries the resource snapshot — its shape matches the corresponding `GET /api/provider/<resource>/:id` response, so client code that already parses that endpoint can reuse the same field accessors.
 
-**Signature verification.** Each request carries an `X-Hint-Signature: sha256=<hmac>` header — HMAC-SHA256 of the raw request body, keyed by the backend's webhook signature key (Partner Portal → Webhook Settings → Webhooks Signature Key, mirrored to the `HINT_WEBHOOK_SECRET` env var on Hosted Mode deploys). Compute the expected signature on receipt and reject mismatches. [`node-template.md`](./node-template.md) ships a Node implementation that wires this up correctly.
+**Signature verification.** Each request carries an `X-Hint-Signature: sha256=<hmac>` header — HMAC-SHA256 of the raw request body, keyed by the backend's webhook signature key (Partner Portal → Webhook Settings → Webhooks Signature Key, the value the app reads as `HINT_WEBHOOK_SECRET`). Compute the expected signature on receipt and reject mismatches. [`node-template.md`](./node-template.md) ships a Node implementation that wires this up correctly.
 
 **Timeouts and retries.** Hint allows 5s to connect and 20s to respond; anything slower is cut and counted as a failure, as is any non-2xx. Failures retry hourly for up to 72 attempts, and 100 accumulated failures mute the integration — then at most one delivery per hour until one succeeds, everything else dropped. Acknowledge with a 2xx immediately and work in the background: a synchronous handler gets cut at 20s and sees the event again even though its work succeeded. Deliveries are visible via `GET /partner/webhook_requests`.
-
-## Services list contains only web services
-
-`GET /api/partner/products/:product_id/app/services` returns the partner-managed web services (the ones running the partner's code). Pick the row with `status: 'active'` and read `service_url` for `$APP_URL`. Most apps have exactly one web service.
-
-The auto-provisioned Postgres sibling that backs `DATABASE_URL` is managed entirely by Hint and is not exposed via the API. The connection string is delivered via the `DATABASE_URL` env var injected into the web service.
 
 ## Custom app records (Hint Apps)
 
@@ -163,17 +147,10 @@ A Hint App keeps its data in Hint: models the partner declares (`/api/partner/pr
 - **Function-only fields are writable here.** `function_only` keeps a field from the app's page, not from the partner: create and update may set them, as the app's functions can.
 - **Removed installations:** an installation that was deactivated (the practice uninstalled the app) or deleted counts as removed. Its records stay readable, and every write to them (and any create naming that installation) is a 409.
 - **Practice ids:** get the installation ids, and which practice each belongs to, from `GET /api/partner/installations?partner_product=<product id>`.
-- **Not on this API:** batch writes, bulk creates and delete-by-filter are for the app's functions only. File uploads go through the app's page or functions; records return each file with a short-lived link.
+- **Not on this API:** batch writes, bulk creates and delete-by-filter are for the app's functions only. File uploads go through the app's page; records return each file with a short-lived link.
 - **Sandbox and live never mix:** a sandbox key sees only sandbox installations and records, and a live key only live ones.
 - **Attribution:** a write by the key records the key as the record's author and in its history.
 
-## Partner admin page and partner-scope functions (Hint Apps)
+## Hint App runtime
 
-A Hint App can give the partner's own staff a page that works across every installing practice, for example to review, approve or charge. Declare it as the `partner_admin` surface in `hint.app.json` (`"surfaces": { "partner_admin": "web/dist/admin.html" }`) and place it like any other surface. It opens as an **Admin** tab on the product in the partner portal, for the partner's users and for Hint support. Practices never see it.
-
-- **Session:** `GET /api/apps/session` on this page answers `{ id, surface: "partner_admin", scope: "partner", app, partner: { id, name }, product, user, access_context, browser_allow_list }`. There is no practice, installation or patient. `access_context` is `standard` for the partner's users and `platform_support` for Hint support, so the page can hide writes from support if it wants to.
-- **`HintSDK.partnerApi(method, path, params)`**, with `.response` and `.list`, calls the public Partner API (`/api/partner/*`) from the page, with the same contract as `HintSDK.api`. Hint runs each call as a key that belongs to the page's session and the user who opened it, so no API key reaches the browser and every call is audited to that user. Endpoints the public Partner API does not list are refused with 403. Calls are limited to 50 per 10 seconds per page.
-- **Partner-scope functions:** a `request` function whose trigger says `"scope": "partner"` runs for the admin page, with no practice: `HintSDK.functions.call(name, …)` from the admin page reaches only these, and a practice page reaches only `"scope": "installation"` ones (the other kind is a 404). Every other trigger type is `installation` only. A partner-scope function has `hint.partnerApi` (as the page's session key), `hint.config` (secrets included), `hint.fetch` to declared egress and `hint.log`. It has no `hint.data`, `hint.functions`, `hint.webhooks` or `hint.withCredentialFetch`; read and write app records with `hint.partnerApi` on `/api/partner/products/:product_id/app/records`.
-- **One practice's Hint data:** `hint.api(method, path, params, { installation: "inst-…" })` in a partner-scope function runs as that installation's integration key, within the manifest's `hintApi.scopes`, so no key enters the function. The installation must be one of this app's and installed: another app's is a 404, and one removed, deactivated or not yet active is a 409. Without `{ installation }` the call throws. An installation-scope function cannot name an installation.
-- **Limits:** 100 `hint.api` calls per run across every installation it names, and a separate 100 `hint.partnerApi` calls. At most 10 partner-scope calls queued or running per admin page, and 20 per app across all its pages; past either, the call is a 429.
-- **Runs** appear in `GET /api/partner/products/:product_id/app/invocations` with `scope: "partner"`, `installation: null` and `partner_api_calls` next to `api_calls`. Installation-scope runs carry `scope: "installation"` and their installation.
+Everything a Hint App's code sees (the manifest, functions and their `hint.*` calls, the page's `HintSDK.functions` / `HintSDK.api` / `HintSDK.partnerApi`, the `partner_admin` page and partner-scope functions, limits, deploys and the run log on `GET /api/partner/products/:product_id/app/invocations`) is in [`hint-app-runtime.md`](./hint-app-runtime.md).

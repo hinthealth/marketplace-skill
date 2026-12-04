@@ -20,7 +20,7 @@ These patterns have been validated in production by a marketplace app summarizin
 
 ### 1. Snapshot table (Postgres-backed)
 
-The skill template auto-provisions a Postgres sibling and exposes it via `process.env.DATABASE_URL`. Reuse it. One table per "thing the dashboard summarizes":
+The skill template already stores sessions in Postgres at `process.env.DATABASE_URL`. Reuse it. One table per "thing the dashboard summarizes":
 
 ```sql
 CREATE TABLE IF NOT EXISTS dashboard_snapshots (

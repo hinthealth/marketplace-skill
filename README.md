@@ -39,11 +39,12 @@ If you already know which sub-skill you want, you can install it directly:
     ├── api-conventions.md       # Hosts, auth, response shapes, pagination, reserved env vars (canonical)
     ├── marketplace-contract.md  # Required routes, signature verification, smoke test
     ├── provider-api.md          # Provider API auth + JS SDK; MCP server pointer for endpoint discovery
+    ├── hint-app-runtime.md      # Hint Apps: manifest, functions and the hint.* API, page SDK, limits, deploys
     ├── node-template.md         # Canonical Node.js implementation (package.json + server.js)
     └── brand-styles.md          # Font, colors, typography, components for embedded surfaces
 ```
 
-The `_common/` folder holds cross-cutting conventions and reusable assets so individual sub-skills don't repeat them. When a sub-skill needs to teach the agent about (e.g.) the bare-array response shape on `/api/provider/*`, it links to `_common/api-conventions.md` instead of inlining the same prose. `node-template.md` and `brand-styles.md` are the reference assets `create-app` ships and `retrofit` ports.
+The `_common/` folder holds cross-cutting conventions and reusable assets so individual sub-skills don't repeat them. When a sub-skill needs to teach the agent about (e.g.) the bare-array response shape on `/api/provider/*`, it links to `_common/api-conventions.md` instead of inlining the same prose. `node-template.md` is the server reference that self-hosted partners follow and `retrofit` ports; `brand-styles.md` styles every embedded surface.
 
 ## Requirements
 
