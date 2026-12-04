@@ -65,7 +65,7 @@ The manifest is validated strictly: an unknown key anywhere is a build error, no
 | `config` | Config names (`[A-Z][A-Z0-9_]*`) functions may read. Values are set through the Partner API, never in the manifest. |
 | `browserSources` | `script`, `style`, `font`, `frame`: https origins (no path) the page may load from. |
 | `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. |
-| `hintApi.pageScopes` | The subset the page's own `HintSDK.api` may use; each must be in `scopes` (or be the `:read` of a declared `:write`). Absent or empty = the page has no Hint API access. See [`provider-api.md`](./provider-api.md#hintsdkapi-on-apps-hosted-by-hint). |
+| `hintApi.pageScopes` | The subset the page's own `HintSDK.api` may use; each must be in `scopes` (or be the `:read` of a declared `:write`). Absent or empty = the page has no Hint API access. See [`provider-api.md`](./provider-api.md#hintsdkapi-on-hint-apps). |
 
 ## Models and config (Partner API, partner key)
 
@@ -250,7 +250,7 @@ A Hint App can give the partner's own staff a page that works across every insta
 
 ## Deploy
 
-Uploading requires `custom_apps_enabled: true` on the partner, as for any hosted app.
+Uploading requires `custom_apps_enabled: true` on the partner: Hint support turns on Hint Apps per partner.
 
 ```bash
 zip -r /tmp/hint-app.zip . -x 'web/node_modules/*' 'web/dist/*'

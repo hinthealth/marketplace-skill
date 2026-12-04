@@ -6,7 +6,7 @@ The audit only reads — it never PATCHes anything. Output is a structured repor
 
 ## When to use this
 
-> **Server apps only.** These checks cover apps that run their own server (Hosted or Self-hosted): handshake, connect, session storage. A Hint App (one with `hint.app.json`) has none of those; check it against [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md) and its run log (`GET /api/partner/products/:product_id/app/invocations`) instead.
+> **Server apps only.** These checks cover apps that run their own server (Self-hosted): handshake, connect, session storage. A Hint App (one with `hint.app.json`) has none of those; check it against [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md) and its run log (`GET /api/partner/products/:product_id/app/invocations`) instead.
 
 - The partner just finished building or retrofitting their app and wants a sanity check before opening a release.
 - A new dev joined the partner's team and wants to confirm the previous owner's implementation is correct.
@@ -20,7 +20,7 @@ Fetch and read these before running anything — the audit checks are derived fr
 2. https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/api-conventions.md — host + auth rules
 3. https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/provider-api.md — the practice-scoped token rule
 4. https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/provider-api-fields.md — field names + status-vs-enrollment_status + revenue-source gotchas (needed if the audit looks at the app's metric/KPI code)
-5. https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/partner-credentials.md — what the app may do with another partner's credential (needed for check 3.11)
+5. https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/partner-credentials.md — what the app may do with another partner's credential (needed for check 3.9)
 
 ## Platform URLs
 
@@ -31,7 +31,7 @@ Set `$HINT_API_URL=https://api.hint.com` for both sandbox and live work (Partner
 Ask the partner:
 
 1. **Partner API key** — sandbox (`sbx-...`) or live. The audit runs against whichever environment the key belongs to.
-2. **App URL (optional)** — if the partner already knows their `$APP_URL`, save it. Otherwise the audit will discover it from `GET /partner/products/:product_id/app/services`.
+2. **App URL (optional)** — if the partner already knows their `$APP_URL`, save it. Otherwise the audit derives it from the app's `handshake_url`.
 3. **Webhooks signature key (optional)** — needed for the "valid signature accepted" probe. Find it in the Partner Portal under **Webhook Settings → Webhooks Signature Key** (per backend; most partners have one). Without it, the audit can still run all the negative tests (forged signature, no signature) — just not the positive one.
 
 Verify the key works:
@@ -66,21 +66,18 @@ curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" -H "Authorization: 
 
 # Surfaces (per-surface source URLs)
 curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/surfaces" -H "Authorization: Bearer $API_KEY"
-
-# Services (deployed URLs, env vars, build/start commands)
-curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/services" -H "Authorization: Bearer $API_KEY"
 ```
 
-Each of these returns a JSON document (services + surfaces are bare arrays). Collect them — they're the inputs for the rest of the audit.
+Each of these returns a JSON document (surfaces are a bare array). Collect them — they're the inputs for the rest of the audit.
 
-If `$APP_URL` wasn't provided, pick the row with `status: "active"` from the services list:
+If `$APP_URL` wasn't provided, take the origin of `handshake_url` from the app config:
 
 ```bash
-APP_URL=$(curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/services" -H "Authorization: Bearer $API_KEY" \
-  | python3 -c "import sys,json; print(next((s['service_url'] for s in json.load(sys.stdin) if s.get('status')=='active' and s.get('service_url')),''))")
+APP_URL=$(curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" -H "Authorization: Bearer $API_KEY" \
+  | python3 -c "import sys,json; from urllib.parse import urlsplit; u=urlsplit(json.load(sys.stdin).get('handshake_url') or ''); print(f'{u.scheme}://{u.netloc}' if u.netloc else '')")
 ```
 
-If `$APP_URL` is empty after that, report **PRE-AUDIT-FAIL: no active web service deployed** and stop.
+If `$APP_URL` is empty after that, report **PRE-AUDIT-FAIL: no handshake URL registered** and stop.
 
 ## Step 3: Run the Checks
 
@@ -150,25 +147,7 @@ Walk `backend.redirect_url` (from `backends`), `app.handshake_url`, every `surfa
 
 PASS: every prod URL is https. FAIL: any plain http URL in a prod column.
 
-### 3.7 Env-var hygiene
-
-For each service in `GET /partner/products/$PRODUCT_ID/app/services`, fetch the full record:
-
-```bash
-curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/services/$SERVICE_ID" -H "Authorization: Bearer $API_KEY"
-```
-
-Inspect the response's `env_vars` (jsonb object of partner-supplied custom vars). Reserved keys MUST NOT appear there:
-
-- `HINT_API_URL`
-- `HINT_API_KEY`
-- `HINT_PARTNER_ID`
-- `HINT_WEBHOOK_SECRET`
-- `DATABASE_URL`
-
-PASS: no reserved keys in `env_vars`. FAIL: any of them present (Hint ignores them in practice — system vars always win — but their presence signals the partner thinks they're configuring something they aren't).
-
-### 3.8 Surface coverage
+### 3.7 Surface coverage
 
 Some surfaces are sensitive to misconfiguration. For each surface:
 
@@ -178,15 +157,7 @@ Some surfaces are sensitive to misconfiguration. For each surface:
 
 The partner is free to host the surface at any path that returns valid HTML — the convention just makes templates and audit reports easier to read. WARN (not FAIL) on deviations.
 
-### 3.9 Service status sanity
-
-For each service:
-
-- `status: 'active'` — PASS
-- `status: 'provisioning'` — WARN, deploy in progress
-- `status: 'provisioning_failed'` — FAIL, partner needs to contact support or retry
-
-### 3.10 Cross-practice tenancy probe (CRITICAL)
+### 3.8 Cross-practice tenancy probe (CRITICAL)
 
 Static analysis can't reliably catch tenancy bugs — the only test that catches mis-scoping is exercising the app from two practices and confirming each can't read the other's data. This check requires two sandbox practices, fresh practice access tokens for both, and a known write endpoint on the app — the most setup-heavy check in the suite. Run it last; skip cleanly (with a logged note) if the partner can't provide the inputs.
 
@@ -210,7 +181,7 @@ If the app has no partner-controlled write endpoints (read-only against `/api/pr
 
 Surface fixes from the [`retrofit` tenancy audit](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/retrofit/SKILL.md) — schema changes + per-table `practice_id` + every query scoped. See `_common/marketplace-contract.md` "Tenancy" section.
 
-### 3.11 Partner-credential exposure through the provider proxy (CRITICAL)
+### 3.9 Partner-credential exposure through the provider proxy (CRITICAL)
 
 Apps built from the template proxy browser calls to `/api/provider/*`. That proxy
 forwards whatever path it is given, so unless it excludes the credential path a
@@ -263,26 +234,24 @@ HIGH:
 
 MEDIUM:
   ⚠ 3.1 partner.email is empty
-  ⚠ 3.8 settings surface has no settings_label
+  ⚠ 3.7 settings surface has no settings_label
 
 INFO / PASS:
   ✓ 3.2 all surface URLs reachable
   ✓ 3.4 forged signatures rejected
   ✓ 3.5 valid signatures accepted (smoke test passed)
-  ✓ 3.7 no reserved keys in custom env_vars
-  ✓ 3.9 all services active
-  ✓ 3.11 provider proxy refuses the partner-credential path
+  ✓ 3.9 provider proxy refuses the partner-credential path
 
 Remediation:
   - 3.3: Audit POST /hint/handshake handler. Confirm raw body is captured before JSON parsing and constant-time HMAC compare is used. See _common/marketplace-contract.md.
   - 3.6: PATCH /partner/products/$PRODUCT_ID/app/surfaces/<surface_id> with source_url starting in https://. For local development set the surface's localhost_source_url instead — the prod source_url must stay https.
   - 3.1: PATCH /partner/partner -d '{"partner":{"email":"..."}}'.
-  - 3.8: PATCH /partner/products/$PRODUCT_ID/app/surfaces/<surface_id> -d '{"surface":{"settings_label":"..."}}'.
+  - 3.7: PATCH /partner/products/$PRODUCT_ID/app/surfaces/<surface_id> -d '{"surface":{"settings_label":"..."}}'.
 ```
 
 ## Step 5: Severity Levels
 
-- **CRITICAL** — security or functional break. App should not go live until fixed. Includes: handshake accepts unsigned requests, handshake accepts forged signatures, plain-http URLs leaking session keys, services in `provisioning_failed`, cross-practice data leak (3.10 probe fails), partner credentials reachable through the provider proxy (3.11 probe fails).
+- **CRITICAL** — security or functional break. App should not go live until fixed. Includes: handshake accepts unsigned requests, handshake accepts forged signatures, plain-http URLs leaking session keys, cross-practice data leak (3.8 probe fails), partner credentials reachable through the provider proxy (3.9 probe fails).
 - **HIGH** — functional issue. App will fail in some real-world scenarios. Includes: surface URLs returning 404 / 5xx, missing handshake_url, missing redirect_url.
 - **MEDIUM** — quality / UX issue. App works but looks incomplete. Includes: missing partner.email, missing surface labels, partner.name placeholder text.
 - **WARN** — convention deviation. Not wrong, just unusual. Includes: surface source_url paths that don't match the template convention.
@@ -291,7 +260,7 @@ Remediation:
 ## Troubleshooting
 
 - **All checks FAIL with auth errors** — the API key is for a different environment than `$HINT_API_URL`. Sandbox key against live host (or vice versa) returns 401 on every call. Check the key prefix.
-- **Smoke tests time out** — the deployed service isn't reachable from the audit's network. If running from a hint-internal network, that's expected for some self-hosted apps; ask the partner to run the audit themselves.
+- **Smoke tests time out** — the deployed service isn't reachable from the audit's network. If running from a hint-internal network, that's expected for some apps; ask the partner to run the audit themselves.
 - **Forged-signature test returns 200 but unsigned returns 401** — extremely unusual; usually means the handler accepts ANY value for `X-Hint-Signature` as long as the header is present. Fail loudly.
 
 For audit help, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the report output attached.

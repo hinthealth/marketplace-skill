@@ -6,10 +6,7 @@ Audits the partner's existing application against the Hint marketplace contract 
 
 > **Server apps only.** Retrofit keeps the partner's server. To rebuild an app as a Hint App, which runs entirely on Hint with no server, use [`create-app`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md)'s Hint App mode and port the logic into functions ([`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md)).
 
-The partner already has a working web app and wants to surface it inside Hint. Two flavors:
-
-- **Hosted by Hint**: the partner's code lives in their repo; Hint deploys it on Hint-managed infrastructure. After retrofit, push via `POST /partner/products/:product_id/app/revisions`. Hosted mode runs `node server.js` and currently supports Node.js only — other stacks must go Self-hosted.
-- **Self-hosted**: the partner already deploys the app themselves (Vercel, AWS, on-prem). After retrofit, the partner redeploys on their own infra and registers the URLs with Hint. Any stack works.
+The partner already has a working web app, deploys it themselves (Vercel, AWS, on-prem), and wants to surface it inside Hint. After retrofit, the partner redeploys on their own infra and registers the URLs with Hint. Any stack works.
 
 If the partner is starting from a blank repo, use [`create-app`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md) instead — that skill scaffolds from a known-good template.
 
@@ -30,13 +27,10 @@ Set `$HINT_API_URL=https://api.hint.com` for both sandbox and live work (Partner
 
 ## Step 1: Gather Context
 
-Ask the partner three things:
+Ask the partner two things:
 
 1. **Where's the codebase?** Path to a local working directory, a git URL, or a description of where you can read the source.
-2. **Hosting mode?**
-   - **Hosted by Hint** — the partner wants Hint to deploy this app. They'll need a sandbox API key.
-   - **Self-hosted** — the partner already deploys the app and just wants to register it with Hint. They'll need a sandbox API key and the deployed URL.
-3. **Sandbox API key** (`sbx-...`). If they don't have one, walk them through creating one (see `create-app`'s sandbox setup section).
+2. **Sandbox API key** (`sbx-...`). If they don't have one, walk them through creating one (see `create-app`'s sandbox setup section).
 
 Verify the API key:
 
@@ -204,35 +198,13 @@ curl -sS -X POST localhost:<port>/hint/handshake \
 
 If signature verification is broken (200 on unsigned, or 401 on a valid signature), the most likely cause is raw-body capture — the framework's JSON middleware re-serialized the body before the handler signed it. Fix that first.
 
-## Step 5: Wire Up Hint
-
-### If Hosting Mode = Hosted by Hint
-
-Zip the repo and POST it as a revision (same as `create-app`'s Hosted Mode Step 5):
-
-```bash
-cd <repo_dir> && zip -r /tmp/retrofit-deploy.zip . -x ".git/*" -x "node_modules/*" -x ".env"
-curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/revisions" \
-  -H "Authorization: Bearer $API_KEY" \
-  -F "code_archive=@/tmp/retrofit-deploy.zip;type=application/zip"
-```
-
-Save the revision id, poll `GET /api/partner/products/$PRODUCT_ID/app/revisions` until `status: pushed`, then poll `GET /api/partner/products/$PRODUCT_ID/app/services` for the row with `status: "active"`. Save that `service_url` as `$APP_URL`. The auto-provisioned Postgres sibling that backs `DATABASE_URL` is managed entirely by Hint and isn't exposed via the API; `DATABASE_URL` is injected as an env var on the web service.
-
-**Pre-deploy checklist for Hosted Mode:**
-- The entry file MUST be `server.js` if Node.js (Hint's start command is `node server.js`).
-- `package.json` (or equivalent) must define a `build` script (Hint runs `npm install && npm run build` at deploy time).
-- The app must listen on `process.env.PORT` (Hint sets it).
-
-If the partner's app doesn't match these conventions, either rename the entry point + add a build script, or switch to Self-Hosted Mode.
-
-### If Hosting Mode = Self-hosted
+## Step 5: Deploy the Updated App
 
 Ask the partner to deploy the updated code wherever they normally deploy (Vercel push, AWS deploy, etc.) and give you the deployed URL. Save as `$APP_URL`. Then run the live smoke test from `_common/marketplace-contract.md` against `$APP_URL` to confirm the routes are reachable.
 
 ## Step 6: Register with Hint
 
-This step is identical to `create-app`'s Step 6 — set the backend config + handshake URL + surfaces. `auth_type` and `redirect_url` live on the partner's backend, so fetch the backend id first (most partners have one default backend):
+This step is identical to `create-app`'s Step 5 — set the backend config + handshake URL + surfaces. `auth_type` and `redirect_url` live on the partner's backend, so fetch the backend id first (most partners have one default backend):
 
 ```bash
 curl -s "$HINT_API_URL/api/partner/backends" \
@@ -264,7 +236,6 @@ Print a summary:
 Hint Marketplace Retrofit Complete!
 
   App:          <partner name>
-  Hosting:      <Hosted by Hint  or  Self-hosted by partner>
   App URL:      $APP_URL
   Stack:        <detected stack>
 
@@ -286,6 +257,6 @@ Hint Marketplace Retrofit Complete!
 - **Raw body unavailable in handler** — the framework's JSON middleware consumed it. Wire up a raw-body capture (Express: `express.json({ verify: (req, _, buf) => { req.rawBody = buf } })`; Flask: `request.get_data(cache=True)`; Rails: `request.body.read` before any param parsing). Without raw body, signature verification produces false negatives.
 - **Constant-time compare missing** — string equality on the signature leaks timing. Use the framework's secure comparator (Node `crypto.timingSafeEqual`, Ruby `Rack::Utils.secure_compare`, Python `hmac.compare_digest`).
 - **Embedded surface refuses to load ("refused to connect", `frame-ancestors` violation)** — Hint's UI frames an embed page served from `https://api.hint.com`, and that page frames the app, so the browser checks *every* ancestor against the app's policy. Send `Content-Security-Policy: frame-ancestors https://api.hint.com https://app.hint.com https://core.hint.com` on every page the surface loads (sandbox and live use the same hosts), and drop any `X-Frame-Options` header — frameworks often default it to `SAMEORIGIN` (Rails, Django, helmet), which blocks the frame regardless of the CSP.
-- **Hint sets HINT_API_URL but the app reads HINT_API_HOST** (or similar) — env-var name mismatch. The contract is exact: `HINT_API_URL`, `HINT_API_KEY`, `HINT_PARTNER_ID`, `HINT_WEBHOOK_SECRET`, `DATABASE_URL`. Rename in the app or alias them at the platform.
+- **The deployment sets HINT_API_URL but the app reads HINT_API_HOST** (or similar) — env-var name mismatch. The contract is exact: `HINT_API_URL`, `HINT_API_KEY`, `HINT_PARTNER_ID`, `HINT_WEBHOOK_SECRET`, `DATABASE_URL`. Rename in the app or alias them at the platform.
 
-For anything else, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the app's `$APP_URL` and the revision id (if Hosted).
+For anything else, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the app's `$APP_URL`.

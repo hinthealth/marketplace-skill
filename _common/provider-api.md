@@ -333,9 +333,9 @@ The SDK runs inside the iframe Hint embeds, so the host it's served from must ma
 
 Every SDK field is fixed for the lifetime of the surface, `currentPatient` included. Read it once in the `init` callback. If the user switches to another patient on a surface that allows it, Hint tears the embed down and mounts it again with a fresh `init()` carrying the new patient — your page reloads from scratch rather than being notified in place. Keep anything that must survive that reload on your backend, keyed by practice and patient ID, and never build cross-patient state into one surface.
 
-### `HintSDK.api` on apps hosted by Hint
+### `HintSDK.api` on Hint Apps
 
-On an app Hint hosts, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend. The rest of a Hint App's page and function contract (`HintSDK.functions`, `hint.api` in functions, limits) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
+On a Hint App, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend. The rest of a Hint App's page and function contract (`HintSDK.functions`, `hint.api` in functions, limits) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
 
 **The page reads what you grant it; writes belong in functions unless you opt in.** The page runs in the practice user's browser, so anyone signed in to that practice can make its calls from the console. `hint.app.json` therefore holds two lists:
 

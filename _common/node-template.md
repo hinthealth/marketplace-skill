@@ -1,8 +1,6 @@
 # Node.js Reference Implementation (shared fragment)
 
-The canonical Node.js implementation of the Hint marketplace contract. `create-app` ships this verbatim for new apps; `retrofit` ports the logic into whatever stack the partner already uses. The contract itself (routes, signature verification, tenancy rules) lives in [`marketplace-contract.md`](./marketplace-contract.md) — this file is the working code that implements it.
-
-**Hosted Mode is Node-only today.** The deploy platform runs `node server.js` literally — the entry file must be `server.js`, and `package.json` must define both `build` and `start` scripts. Other stacks can be deployed as self-hosted apps.
+The canonical Node.js implementation of the Hint marketplace contract for a server the partner hosts. `create-app` points self-hosted partners at it; `retrofit` ports the logic into whatever stack the partner already uses. The contract itself (routes, signature verification, tenancy rules) lives in [`marketplace-contract.md`](./marketplace-contract.md) — this file is the working code that implements it.
 
 ## `package.json`
 
@@ -21,7 +19,7 @@ The canonical Node.js implementation of the Hint marketplace contract. `create-a
 }
 ```
 
-The `pg` dependency is included by default — Hosted Mode auto-provisions a sibling Postgres, and the template uses it as the session + practice-token store (see below). Self-Hosted Mode apps can swap in their own store, but `pg` is the path of least resistance.
+The `pg` dependency is included by default — the template uses Postgres at `DATABASE_URL` as the session + practice-token store (see below). Apps can swap in their own store, but `pg` is the path of least resistance.
 
 ## `server.js`
 
@@ -77,17 +75,14 @@ const USER_AGENT = `${APP_CONFIG.slug}/${APP_CONFIG.version} (hint-marketplace-s
 // Session store (Postgres)
 //
 // Sessions + practice access tokens MUST be persisted across processes.
-// In Hosted Mode the container handling /hint/connect/:code is often a
+// The request to /hint/connect/:code often lands on a
 // different process from the one serving /hint/<surface> a few seconds
 // later (rolling deploys, restarts, multi-process workers). An in-memory
 // map breaks the very first install with "Practice has not completed
 // headless connect yet" because the connect-side process wrote a token
 // the render-side process can't see.
 //
-// Hosted Mode auto-provisions a sibling Postgres and sets DATABASE_URL.
-// For Self-Hosted apps, set DATABASE_URL yourself (any Postgres works).
-// Use the URL as-is; don't add sslmode. To encrypt the connection, see
-// _common/api-conventions.md, "DATABASE_URL and TLS".
+// Set DATABASE_URL to your Postgres (any Postgres works).
 //
 // For app-specific tenant data, add tables with a non-null practice_id:
 //
@@ -105,8 +100,8 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 // Ensure the sessions table exists on boot.
 //
-// DATABASE_URL may not be reachable on the very first deploy — the sibling
-// Postgres can still be in provisioning when the web service starts serving.
+// DATABASE_URL may not be reachable yet when the server boots (for example
+// a database that is still starting alongside it).
 // Retry briefly instead of crashing; the server keeps booting and accepting
 // health checks while we wait for Postgres.
 async function ensureSchema(attempt = 1) {
@@ -122,7 +117,7 @@ async function ensureSchema(attempt = 1) {
     await pool.query('CREATE INDEX IF NOT EXISTS sessions_practice_id_idx ON sessions(practice_id);');
     // practice_tokens is keyed by (product_id, practice_id), NOT session_key, so
     // the connect handler can write the token even when no session row exists
-    // yet (in managed-hosted mode Hint POSTs /hint/connect/:code BEFORE the user
+    // yet (Hint POSTs /hint/connect/:code at install, BEFORE the user
     // opens the iframe). getSession() joins this table.
     //
     // A backend's Postgres is shared by every app whose product is on that
@@ -217,11 +212,10 @@ function parseBody(req) {
 
 function verifySignature(rawBody, signature) {
   // Hint signs the handshake body with the backend's **webhooks signature key**
-  // (visible in Partner Portal → Webhook Settings → Webhooks Signature Key). The Hosted
-  // Mode deploy platform injects this as `HINT_WEBHOOK_SECRET`. If you ever
-  // rotate that key in the portal, re-push env vars via
-  // `PATCH /api/partner/products/:product_id/app/services/:id` so the deployed service picks up the
-  // new value — otherwise the env var goes stale and every handshake fails.
+  // (visible in Partner Portal → Webhook Settings → Webhooks Signature Key), which
+  // the app reads as `HINT_WEBHOOK_SECRET`. If you ever rotate that key in the
+  // portal, update the env var on your deployment too — otherwise it goes stale
+  // and every handshake fails.
   if (!HINT_WEBHOOK_SECRET || !signature) {
     console.error('[handshake] verification skipped:', {
       hasSecret: Boolean(HINT_WEBHOOK_SECRET),
@@ -239,7 +233,7 @@ function verifySignature(rawBody, signature) {
         receivedSigPrefix: String(signature).slice(0, 14),
         expectedSigPrefix: expected.slice(0, 14),
         secretLast4: HINT_WEBHOOK_SECRET.slice(-4),
-        hint: 'Compare secretLast4 with the last 4 chars of Webhooks Signature Key in Partner Portal → Webhook Settings. If they differ, the env var is stale (re-push via PATCH /partner/products/:product_id/app/services/:id).',
+        hint: 'Compare secretLast4 with the last 4 chars of Webhooks Signature Key in Partner Portal → Webhook Settings. If they differ, the env var is stale (set the current key on your deployment).',
       });
     }
     return ok;
