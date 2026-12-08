@@ -27,6 +27,7 @@ Only `active` connections receive webhooks and (if you bill through Hint) start 
 A practice's access token stops working when the practice removes its last installed product on your backend, and it **never works again**. Reinstalling sends a new `POST /hint/connect/:code`, and that exchange returns a **new** token. An app that keeps the old one gets `401` on every `/api/provider/*` call.
 
 - **Overwrite the stored token on every connect.** Upsert; never "insert if missing" or skip a practice you already know.
+- **Answer 2xx only once the token is saved.** If the exchange or the save fails, return a 5xx: Hint then reports the connect as failed and the practice can retry. A 200 leaves the app on the old, dead token.
 - **Match on `practice.id`**, so a reinstall updates the existing practice instead of creating a second one.
 - **Retrying the same code is safe.** It returns the active keys and creates no extra one.
 - **While another of your products is still installed** on the same backend, the token keeps working.

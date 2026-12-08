@@ -375,26 +375,24 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname.startsWith('/hint/connect/')) {
     const authCode = url.pathname.replace('/hint/connect/', '');
     try {
-      if (HINT_API_URL && HINT_API_KEY) {
-        const resp = await hintApi('POST', '/api/partner/installations/connect', {
-          code: authCode,
-        });
-        const practiceId = resp.body?.practice?.id;
-        const accessToken = resp.body?.api_keys?.[0]?.token;
-        // resp.body.product ({ id, name, slug }) is the product this practice
-        // just installed — record product.id alongside the token if you offer
-        // more than one product, so you can tell which one a practice is using.
-        if (practiceId && accessToken) {
-          await saveAccessToken(HINT_PRODUCT_ID, practiceId, accessToken);
-        } else {
-          console.warn('[connect] installations/connect response missing practice.id or api_keys token:', JSON.stringify({
-            status: resp.status,
-            keys: Object.keys(resp.body || {}),
-          }));
-        }
+      const resp = await hintApi('POST', '/api/partner/installations/connect', {
+        code: authCode,
+      });
+      const practiceId = resp.body?.practice?.id;
+      const accessToken = resp.body?.api_keys?.[0]?.token;
+      // resp.body.product ({ id, name, slug }) is the product this practice
+      // just installed — record product.id alongside the token if you offer
+      // more than one product, so you can tell which one a practice is using.
+      if (!practiceId || !accessToken) {
+        throw new Error(`installations/connect returned ${resp.status} without a practice.id and api_keys token`);
       }
+      await saveAccessToken(HINT_PRODUCT_ID, practiceId, accessToken);
     } catch (err) {
+      // A non-2xx tells Hint the connect failed, so the practice can retry it.
+      // Answering 200 here would leave a reinstall on its old, dead token.
       console.error('Connect error:', err.message);
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Connect failed' }));
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ status: 'connected' }));
