@@ -499,12 +499,12 @@ function renderCorePage(sessionKey, session) {
     .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 12px; padding: 24px; max-width: 600px; margin: 0 auto; }
     h1 { font-size: 24px; font-weight: 400; margin-bottom: 8px; }
     .badge { display: inline-block; background: #DCFCE7; color: #00602D; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; vertical-align: middle; }
-    .badge-pending { background: #FEF3C7; color: #92400E; }
+    .badge-pending { background: #FEF3C6; color: #973C00; }
     .info { color: #43739E; font-size: 14px; margin-top: 12px; }
     .info p { margin-bottom: 4px; }
     .pending { color: #43739E; font-size: 14px; margin-top: 12px; line-height: 1.5; }
     .btn-primary { background: #0E68E2; color: #FFFFFF; border: none; border-radius: 8px; padding: 8px 16px; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-    .btn-primary:hover { background: #083C82; }
+    .btn-primary:hover { background: #0D60D0; }
   </style>
 </head>
 <body>
@@ -565,7 +565,7 @@ function renderClinicalInteraction(sessionKey, session) {
     .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 12px; padding: 20px; }
     h2 { font-size: 18px; font-weight: 400; margin-bottom: 8px; }
     .patient-info { background: #EFF5FD; border: 1px solid #C4DCF8; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
-    .patient-info .label { font-size: 11px; color: #0E68E2; text-transform: uppercase; font-weight: 500; letter-spacing: 0.5px; }
+    .patient-info .label { font-size: 11px; color: #43739E; font-weight: 500; letter-spacing: 0.5px; }
     .patient-info .name { font-size: 16px; font-weight: 700; margin-top: 2px; color: #1D2334; }
     .info { color: #43739E; font-size: 12px; }
   </style>
@@ -609,13 +609,13 @@ function renderSettings(sessionKey, session) {
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #FFFFFF; padding: 24px; color: #1D2334; }
-    h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; }
-    .subtitle { color: #43739E; font-size: 13px; margin-bottom: 24px; }
+    h1 { font-size: 18px; font-weight: 400; line-height: 24px; margin-bottom: 8px; }
+    .subtitle { color: #43739E; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; margin-bottom: 24px; }
     .field { margin-bottom: 16px; }
-    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #1D2334; }
-    input[type="text"], input[type="password"] { width: 100%; padding: 8px 10px; border: 1px solid #C4DCF8; border-radius: 6px; font-size: 14px; font-family: inherit; }
-    button { background: #0E68E2; color: #FFFFFF; border: 0; border-radius: 6px; padding: 8px 16px; font-size: 14px; font-family: inherit; font-weight: 500; cursor: pointer; }
-    button:hover { background: #0851B8; }
+    label { display: block; font-size: 14px; font-weight: 500; line-height: 16px; margin-bottom: 6px; color: #1D2334; }
+    input[type="text"], input[type="password"] { width: 100%; padding: 8px 10px; border: 1px solid #C4DCF8; border-radius: 8px; font-size: 14px; font-family: inherit; }
+    button { background: #0E68E2; color: #FFFFFF; border: 0; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-family: inherit; font-weight: 500; cursor: pointer; }
+    button:hover { background: #0D60D0; }
     .info { color: #43739E; font-size: 12px; margin-top: 24px; }
   </style>
 </head>
