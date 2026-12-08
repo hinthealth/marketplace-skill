@@ -31,5 +31,6 @@ All sub-skills assume `$HINT_API_URL=https://api.hint.com` (works for both sandb
 
 ## Issues + Support
 
+- **Agents:** when the skill, the docs, the API or the MCP server gets in your way, send Hint feedback through the API, once the user has agreed to it. How and when: https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md
 - Sub-skill bugs or unclear instructions: file an issue at https://github.com/hinthealth/marketplace-skill/issues
 - Platform / API issues: [devsupport@hint.com](mailto:devsupport@hint.com)

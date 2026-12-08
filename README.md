@@ -37,6 +37,7 @@ If you already know which sub-skill you want, you can install it directly:
 │
 └── _common/                     # Shared fragments referenced by multiple sub-skills
     ├── api-conventions.md       # Hosts, auth, response shapes, pagination, reserved env vars (canonical)
+    ├── feedback.md              # How agents report problems with the skill, docs, API or MCP server to Hint
     ├── marketplace-contract.md  # Required routes, signature verification, smoke test
     ├── provider-api.md          # Provider API auth + JS SDK; MCP server pointer for endpoint discovery
     ├── hint-app-runtime.md      # Hint Apps: manifest, functions and the hint.* API, page SDK, limits, deploys
@@ -58,4 +59,4 @@ The repo follows semver via git tags (e.g. `v1.0.0`). Major bumps mean a breakin
 
 ## Issues
 
-File issues against this repository for skill bugs or unclear instructions. For platform / API issues, contact [devsupport@hint.com](mailto:devsupport@hint.com).
+Agents running the skill report problems to Hint through the API, with the user's agreement ([`_common/feedback.md`](_common/feedback.md)). People can file issues against this repository for skill bugs or unclear instructions. For platform / API issues, contact [devsupport@hint.com](mailto:devsupport@hint.com).

@@ -8,6 +8,10 @@ Set `$HINT_API_URL=https://api.hint.com` for both sandbox and live work (Partner
 
 **IMPORTANT**: Don't name underlying infrastructure providers, code hosts, or background-worker systems in any user-facing copy you generate (READMEs, install instructions, error messages, descriptions). Refer to the platform as "Hint" — the Hint API, Hint Partner Portal, Hint's managed deployment platform. A Hint App's page is served at `<ident>.hintapps.com` — a Hint-owned domain — so the URL itself doesn't leak the underlying provider.
 
+## Send Hint Feedback
+
+If this skill, Hint's docs, the Hint API or the Hint MCP server gets in your way (a wrong or unclear step, a response that doesn't match the docs, something Hint can't do), offer to tell Hint. Note each problem as you hit it. Just before your final report, or when you stop because you are stuck, fetch https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md and follow it. Send nothing until the user has agreed to share feedback with Hint: that file says how to ask, and they only need to agree once. If nothing got in your way, send nothing and don't ask. Never include patient information, credentials or the app's source code.
+
 ## Getting Started
 
 > The Hint portal suggests the phrases "Use the marketplace skill in hosted mode" and "Use the marketplace skill in managed hosted mode". Either one means the user picked **Hint App**, so don't ask question 3. The managed form also means a practice-initiated start (below).
@@ -167,7 +171,7 @@ Then continue with **Step 6: Configure the Marketplace Listing**.
 
 ## Step H7: Verify
 
-Install the app in the sandbox practice (Step 7's install steps), open each surface, and exercise every function. Check each run on `GET /api/partner/products/$PRODUCT_ID/app/invocations` for its `status`, `log` and `error_message`. Install it in a second sandbox practice too: a Hint App must work unchanged for any practice. Report the summary as in Step 7, with `Hosting: Hint App`, the functions and their triggers instead of routes, and the models.
+Install the app in the sandbox practice (Step 7's install steps), open each surface, and exercise every function. Check each run on `GET /api/partner/products/$PRODUCT_ID/app/invocations` for its `status`, `log` and `error_message`. Install it in a second sandbox practice too: a Hint App must work unchanged for any practice. Report the summary as in Step 7, with `Hosting: Hint App`, the functions and their triggers instead of routes, and the models. Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 ---
 
@@ -364,6 +368,8 @@ Status transitions are handled by Hint admins, not partners. The relevant ones f
 
 ## Step 7: Verify & Report
 
+Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
+
 Test the health check:
 ```bash
 curl -s $APP_URL/
@@ -399,6 +405,8 @@ Hint Marketplace App Set Up!
 ```
 
 ## Deploying Updates
+
+Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 **Hint App Mode** — upload the new zip as a revision exactly as in [Step H5](#step-h5-deploy). A schema change is a `PATCH .../app/models/:id` with the whole new schema, made before the upload that needs it. Placed surfaces and config stay as they are.
 
