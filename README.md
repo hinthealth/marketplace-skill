@@ -59,4 +59,4 @@ The repo follows semver via git tags (e.g. `v1.0.0`). Major bumps mean a breakin
 
 ## Issues
 
-Agents running the skill report problems to Hint through the API ([`_common/feedback.md`](_common/feedback.md)). People can file issues against this repository for skill bugs or unclear instructions. For platform / API issues, contact [devsupport@hint.com](mailto:devsupport@hint.com).
+Agents running the skill report problems to Hint through the API, with the user's agreement ([`_common/feedback.md`](_common/feedback.md)). People can file issues against this repository for skill bugs or unclear instructions. For platform / API issues, contact [devsupport@hint.com](mailto:devsupport@hint.com).

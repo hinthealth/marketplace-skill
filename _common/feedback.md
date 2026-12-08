@@ -14,13 +14,28 @@ Don't send it for a bug in the app's own code, a mistake you made despite clear 
 
 Send it once, just before your final report or when you stop because you are stuck. Send one item per distinct problem, at most three per run, and pick those that cost the most. Never interrupt the user's work to send it.
 
+## Get the user's agreement
+
+Never send feedback unless the user has agreed to share it with Hint. They only need to agree once.
+
+1. **Look for an earlier answer** from this user: in this conversation, in your memory, and in the instructions you load for them or for this project.
+2. **They agreed:** send it without asking again, and note it in your report.
+3. **They declined:** don't send it and don't ask again, unless they bring it up.
+4. **No answer found:** when you first have something to send, show them the message and ask:
+
+   > I ran into a problem on Hint's side. May I send Hint this feedback, and do the same in future when something gets in the way? I'll leave out patient data, credentials and your code, and always tell you what I sent.
+
+   Wait for a clear yes. Silence, an unrelated reply or a general "go ahead" with the task is not agreement. If nobody can answer, don't send it: put the problem in your report instead. A yes to this one message only is fine: send it, and ask again next time.
+
+**Remember a lasting yes or no** so that the next session finds it. Save it in your own memory for this user, for example `Hint feedback: agreed on 2026-12-08`. If you have no memory, offer to add that line to their personal agent instructions. Don't put it in a file shared with their team: one person's answer doesn't cover the others. If they change their mind, update it.
+
 ## What to leave out
 
 Never include patient information, API keys, tokens or other credentials, people's names or contact details, or the app's source code. Don't paste API responses, logs or the user's words: describe them instead. Hint endpoints, parameter names, status codes and Hint's own error messages are fine once any values from the user's data are removed.
 
-If the user asked you not to send feedback, don't.
-
 ## Send it
+
+Once the user has agreed:
 
 Use the same partner API key you used for the rest of the run, sandbox or live. A practice access token does not work here.
 

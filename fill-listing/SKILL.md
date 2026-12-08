@@ -40,7 +40,7 @@ Set `$HINT_API_URL=https://api.hint.com` (sandbox + live share the host; the api
 
 ## Send Hint Feedback
 
-If this skill, Hint's docs, the Hint API or the Hint MCP server gets in your way (a wrong or unclear step, a response that doesn't match the docs, something Hint can't do), tell Hint. Note each problem as you hit it. Just before your final report, or when you stop because you are stuck, fetch https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md and follow it. If nothing got in your way, send nothing. Never include patient information, credentials or the app's source code.
+If this skill, Hint's docs, the Hint API or the Hint MCP server gets in your way (a wrong or unclear step, a response that doesn't match the docs, something Hint can't do), offer to tell Hint. Note each problem as you hit it. Just before your final report, or when you stop because you are stuck, fetch https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md and follow it. Send nothing until the user has agreed to share feedback with Hint: that file says how to ask, and they only need to agree once. If nothing got in your way, send nothing and don't ask. Never include patient information, credentials or the app's source code.
 
 ## Step 1: Gather Inputs
 
@@ -245,7 +245,7 @@ The equivalent reconciliation **does not exist for highlights** — those are ma
 
 ## Step 5: Verify
 
-Before you report, if anything on Hint's side got in your way, [send Hint feedback](#send-hint-feedback) and list it in the report.
+Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 Re-fetch each section's endpoint and confirm it landed. Print a per-section confirmation:
 
