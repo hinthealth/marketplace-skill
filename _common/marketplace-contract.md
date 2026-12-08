@@ -20,7 +20,18 @@ A product's **activation mode** decides *when a connection goes live* — it doe
 | `practice_activate` | `active` when the practice finishes setup in Hint | the practice |
 | `partner_activate` | `pending` until you activate it | you, via `POST /api/partner/installations/:id/activate` |
 
-Only `active` connections receive webhooks and (if you bill through Hint) start billing. So build the connect handler to be **idempotent and not assume the connection is active yet** — provision on `connect`, and treat "receiving events / billing" as something that only begins once the connection is active. For `partner_activate`, you can exchange the code via `POST /api/partner/installations/connect` with `{ "activate": false }` to fetch the practice key while the install stays `pending`, then activate later. List installs awaiting your action with `GET /api/partner/installations?status=pending`.
+Only `active` connections receive webhooks and (if you bill through Hint) start billing. So build the connect handler to be **idempotent and not assume the connection is active yet** — provision on `connect`, and treat "receiving events / billing" as something that only begins once the connection is active. Exchange the code right away in every mode: `POST /api/partner/installations/connect` takes only `code` and returns the practice key. In `partner_activate` the exchange never activates the install; activate it later. List installs awaiting your action with `GET /api/partner/installations?status=pending`.
+
+### Save the token on every connect
+
+A practice's access token stops working when the practice removes its last installed product on your backend, and it **never works again**. Reinstalling sends a new `POST /hint/connect/:code`, and that exchange returns a **new** token. An app that keeps the old one gets `401` on every `/api/provider/*` call.
+
+- **Overwrite the stored token on every connect.** Upsert; never "insert if missing" or skip a practice you already know.
+- **Answer 2xx only once the token is saved.** If the exchange or the save fails, return a 5xx: Hint then reports the connect as failed and the practice can retry. A 200 leaves the app on the old, dead token.
+- **Match on `practice.id`**, so a reinstall updates the existing practice instead of creating a second one.
+- **Retrying the same code is safe.** It returns the active keys and creates no extra one.
+- **While another of your products is still installed** on the same backend, the token keeps working.
+- **Don't delete the only active key.** `DELETE /api/partner/installations/:id/api_keys/:key_id` returns `422` for it while a product is installed. To rotate: create a key, switch to it, then delete the old one.
 
 ## Device capabilities in the embed (camera / microphone / geolocation)
 
