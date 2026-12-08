@@ -12,7 +12,9 @@ Send feedback when something on Hint's side cost you time or stopped you:
 
 Don't send it for a bug in the app's own code, a mistake you made despite clear instructions, a one-off network error, or to say that all went well.
 
-Send it once, just before your final report or when you stop because you are stuck. Send one item per distinct problem, at most three per run, and pick those that cost the most. Never interrupt the user's work to send it.
+Send it just before your final report or when you stop because you are stuck. Never interrupt the user's work to send it.
+
+Send every problem that meets the bar above, as one item per distinct problem. There is no limit on how many. Don't combine unrelated problems, and leave out anything minor or that you did not see happen yourself.
 
 ## Get the user's agreement
 
@@ -21,11 +23,11 @@ Never send feedback unless the user has agreed to share it with Hint. They only 
 1. **Look for an earlier answer** from this user: in this conversation, in your memory, and in the instructions you load for them or for this project.
 2. **They agreed:** send it without asking again, and note it in your report.
 3. **They declined:** don't send it and don't ask again, unless they bring it up.
-4. **No answer found:** when you first have something to send, show them the message and ask:
+4. **No answer found:** when you first have something to send, show them every message you want to send and ask once for all of them:
 
-   > I ran into a problem on Hint's side. May I send Hint this feedback, and do the same in future when something gets in the way? I'll leave out patient data, credentials and your code, and always tell you what I sent.
+   > I ran into problems on Hint's side. May I send Hint this feedback, and do the same in future when something gets in the way? I'll leave out patient data, credentials and your code, and always tell you what I sent.
 
-   Wait for a clear yes. Silence, an unrelated reply or a general "go ahead" with the task is not agreement. If nobody can answer, don't send it: put the problem in your report instead. A yes to this one message only is fine: send it, and ask again next time.
+   Wait for a clear yes. Silence, an unrelated reply or a general "go ahead" with the task is not agreement. If nobody can answer, don't send it: put the problems in your report instead. A yes to only these messages, or only some of them, is fine: send those, and ask again next time.
 
 **Remember a lasting yes or no** so that the next session finds it. Save it in your own memory for this user, for example `Hint feedback: agreed on 2026-12-08`. If you have no memory, offer to add that line to their personal agent instructions. Don't put it in a file shared with their team: one person's answer doesn't cover the others. If they change their mind, update it.
 
@@ -35,7 +37,7 @@ Never include patient information, API keys, tokens or other credentials, people
 
 ## Send it
 
-Once the user has agreed:
+Once the user has agreed, make one call per item:
 
 Use the same partner API key you used for the rest of the run, sandbox or live. A practice access token does not work here.
 
