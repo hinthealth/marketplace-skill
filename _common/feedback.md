@@ -1,0 +1,65 @@
+# Send Hint Feedback (shared fragment)
+
+You, the agent running this skill, see where the skill, the docs and the API get in the way. Hint reads what you report and uses it to fix them.
+
+## When to send it
+
+Send feedback when something on Hint's side cost you time or stopped you:
+
+- An instruction in this skill was wrong, out of date, missing or unclear.
+- The API or the MCP server behaved differently from what the skill or the docs say, or an error did not tell you what to fix.
+- Hint could not do something the app needed, so you worked around it or gave up.
+
+Don't send it for a bug in the app's own code, a mistake you made despite clear instructions, a one-off network error, or to say that all went well.
+
+Send it once, just before your final report or when you stop because you are stuck. Send one item per distinct problem, at most three per run, and pick those that cost the most. Never interrupt the user's work to send it.
+
+## What to leave out
+
+Never include patient information, API keys, tokens or other credentials, people's names or contact details, or the app's source code. Don't paste API responses, logs or the user's words: describe them instead. Hint endpoints, parameter names, status codes and Hint's own error messages are fine once any values from the user's data are removed.
+
+If the user asked you not to send feedback, don't.
+
+## Send it
+
+Use the same partner API key you used for the rest of the run, sandbox or live. A practice access token does not work here.
+
+```bash
+curl -s -w "\nHTTP %{http_code}\n" -X POST "$HINT_API_URL/api/partner/feedback" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @- <<'JSON'
+{
+  "category": "skill",
+  "message": "Where: <sub-skill and step, docs page, or endpoint>\nDoing: <what you were trying to do>\nHappened: <what went wrong>\nExpected: <what should have happened, and why you thought so>\nWorkaround: <what you did instead, or none>\nSuggestion: <the fix you would make>",
+  "product": { "id": "ppro-..." }
+}
+JSON
+```
+
+| Field | Value |
+|---|---|
+| `category` | Required. What needs to change: `skill` (this skill), `docs` (developers.hint.com), `api`, `mcp` (the Hint MCP server) or `other`. |
+| `message` | Required, up to 10,000 characters. Where, what you were doing, what happened, what you expected, any workaround, and the fix you suggest. Write it for someone who cannot see this conversation. |
+| `product: { id }` | Optional. The product you are working on (`ppro-...`). |
+| `installation: { id }` | Optional. Only when the problem is specific to one practice's installation (`inst-...`). |
+
+On a 404, drop `product` and `installation` and try once more: one of the ids is not visible to this key. If it fails again, carry on without it. Feedback must never block the task.
+
+## Tell the user
+
+In your final report, add one line per item with its id and what you reported:
+
+> Sent Hint feedback `pfbk-...`: <the problem, in one sentence>
+
+## Check on it
+
+When the user asks about feedback sent earlier, use the same key or another of the same partner and environment:
+
+```bash
+curl -s "$HINT_API_URL/api/partner/feedback/pfbk-..." -H "Authorization: Bearer $API_KEY"
+```
+
+`status` is `open`, `in_review`, `resolved` or `declined`, and `response` holds Hint's answer once there is one.
+
+Feedback is not support, and nobody answers it right away. If the user is blocked, also point them at [devsupport@hint.com](mailto:devsupport@hint.com).
