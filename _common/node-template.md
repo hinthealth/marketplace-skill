@@ -161,6 +161,7 @@ async function saveAccessToken(productId, practiceId, accessToken) {
   // whether a session row exists yet, and so each product install is recorded
   // as its own row (the token itself is the same across a practice's products
   // on one backend). Decouples /hint/connect/:code from /hint/handshake ordering.
+  // The DO UPDATE is required: a reinstall issues a new token and the old one 401s.
   await pool.query(
     `INSERT INTO practice_tokens (product_id, practice_id, access_token)
      VALUES ($1, $2, $3)

@@ -19,6 +19,8 @@ Authorization: Bearer <practice_access_token>
 
 **428 means you used the wrong key.** If a `/api/provider/*` call returns `428 Precondition Required` ("This action requires a Practice"), you sent the partner-wide `HINT_API_KEY` instead of a practice-scoped access token. The partner API key cannot call `/api/provider/*` directly — every provider call has to be on behalf of a specific practice, scoped via the access token. The 428 is the platform refusing to act without that scope.
 
+**401 on every call after a reinstall means you kept the old token.** Uninstalling the last product ends the practice's token for good, and the next `/hint/connect/:code` returns a new one. Save the token on every connect (see `marketplace-contract.md` > "Save the token on every connect").
+
 ### Calling `/api/provider/*` from the embedded UI — use the local proxy
 
 When the embedded surface (Core Page, Clinical Interaction, etc.) needs to call a Provider endpoint **from the browser**, do NOT call `https://api.hint.com/api/provider/...` directly — the browser has no access token (and shouldn't; exposing it would let any page on the embed origin act as the practice). Every such direct call returns `401`.
