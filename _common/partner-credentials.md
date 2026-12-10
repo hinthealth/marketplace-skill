@@ -1,124 +1,117 @@
 # Partner credentials (shared fragment)
 
-A practice usually has several partners installed. When one of those partners has
-issued the practice an API credential, your app can use it to call that partner's API
-**on the practice's behalf** — so an app built against your own surface can pull data
-from another partner the practice already uses.
+A practice usually has several partners installed. When one of them has issued the practice an API credential, a **Hint App** function can call that partner's API on the practice's behalf with `hint.withCredentialFetch`. Hint looks up the practice's credential, attaches it on its own side, and sends the request only to that partner's base URL. The credential never enters the function.
 
-This is a cross-partner capability by design: the credentials you can see are the
-ones the *practice* holds, not only the ones your own product issued.
+This page covers that one call. The rest of the runtime (manifest, `hint.fetch`, run limits, the run log) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
 
-## The two endpoints
+A self-hosted app cannot borrow a practice's credential for another partner.
 
-Both are `/api/provider/*` calls and use the **practice-scoped access token** —
-the same token as every other Provider API call. See
-[`provider-api.md`](./provider-api.md) § Authentication.
+## When to use it
 
-### 1. Discover what the practice has
+- A function needs data from, or must act in, another partner's system that the practice already uses, with the access that partner gave the practice.
+- **Not** for a service your own app holds the key to. Store that key as secret config and send it with `hint.fetch` and `{{secret:NAME}}` ([`hint-app-runtime.md`](./hint-app-runtime.md#the-hint-global-and-other-globals)).
 
-```
-GET /api/provider/partner_credentials
-```
+A practice has a usable connection to a product when both hold:
 
-```json
-[
-  {
-    "partner_name": "Acme Labs",
-    "product_name": "Acme Results Sync",
-    "product_slug": "acme-results-sync",
-    "base_url": "https://api.acmelabs.example",
-    "call_path": "direct"
-  }
-]
-```
+1. The practice has an **active installation** of that product.
+2. That partner has pushed a credential for the installation, with a **base URL** and a **payload**, and has not revoked it. The partner does this through the Partner API (Push Practice Credential, `POST /api/partner/installations/:installation_id/credential` with `{ "credential": { "base_url": "…", "payload": "…" } }`). Your app cannot create, read or change it.
 
-Only products holding an **active** credential are listed. The response carries **no
-secret**, so this is safe to surface in your UI — it is how the practice picks which
-integration they want your app to use.
+## Declare the connection
 
-### 2. Fetch one credential
-
-```
-GET /api/provider/installations/<product_slug>/credential
-```
+List the other product's slug under `connections` in `hint.app.json`. Get the slug, and the base URL and API paths you will call, from that partner.
 
 ```json
 {
-  "id": "ppcred_...",
-  "base_url": "https://api.acmelabs.example",
-  "payload": "<the partner-issued secret>",
-  "call_path": "direct"
+  "schemaVersion": 1,
+  "functions": {
+    "lab_results": { "entry": "functions/lab_results.ts", "trigger": { "type": "request", "scope": "installation" } }
+  },
+  "connections": ["acme-results-sync"]
 }
 ```
 
-`product_slug` is the value from the discovery response — not an installation id.
+- Each entry is a product slug (`[a-z0-9][a-z0-9_-]{0,62}`), listed once. Anything else fails the build.
+- The connection's host needs no `egress` entry. `hint.withCredentialFetch` reaches only the connection's own host, and `hint.fetch` never reaches it unless you also list it in `egress` (without the credential).
+- A slug the manifest does not list is refused at call time, even when the practice has that connection.
 
-**Fetch one partner at a time**, the one you are about to call. Pulling every
-credential up front means a single compromised app leaks every partner the practice
-uses instead of one.
+## Call it
 
-## Rules
+```
+hint.withCredentialFetch(productSlug, url, options) → { status, headers, body }
+```
 
-**1. The credential never reaches the browser.** Fetch it server-side and make the
-partner call server-side; return only the partner's response to your UI.
+`options` and the result are those of `hint.fetch`: `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`), `headers`, `body` (an object is sent as JSON text, so set `content-type`) and `retry`. `body` in the result is text; parse JSON yourself.
 
-> ⚠️ The template's `/hint/api/provider/*` proxy forwards whatever path the browser
-> asks for. Exclude the credential path from it — see
-> [`node-template.md`](./node-template.md#calling-hints-provider-api-from-the-embedded-ui).
-> Discovery through the proxy is fine; the fetch is not.
+It works in every **installation-scope** function, whatever the trigger (`request`, `schedule`, `webhook`, `event`, `enqueue`). A **partner-scope** function has no practice, so it cannot use it.
 
-**2. Never log it and never expose it through a debug route.** If you add an
-env-inspection or health route, report presence and length only (`_set`, `_len`,
-`last4`) — never a value, and never the practice access token either.
+```ts
+// functions/lab_results.ts
+const SLUG = 'acme-results-sync';
+const BASE = 'https://api.acmelabs.example';
 
-**3. Branch on `call_path`.**
+export default async function handler(request, ctx) {
+  let answer;
+  try {
+    answer = await hint.withCredentialFetch(SLUG, `${BASE}/v1/results?patient=${encodeURIComponent(request.query.external_id)}`, {
+      headers: { accept: 'application/json' },
+      retry: true,
+    });
+  } catch (e) {
+    if (!/has no usable/.test(e.message)) throw e;
+    return { status: 409, body: { error: 'Connect Acme Labs in this practice to see lab results.' } };
+  }
 
-| `call_path` | What it means | What your app does |
+  if (answer.status === 401 || answer.status === 403) {
+    return { status: 409, body: { error: 'Acme Labs refused this practice\'s connection. Reconnect it with Acme Labs.' } };
+  }
+  if (answer.status !== 200) return { status: 502, body: { error: `Acme Labs answered ${answer.status}` } };
+
+  const results = JSON.parse(answer.body);
+  return { results: results.map(({ id, name, value, unit }) => ({ id, name, value, unit })) };
+}
+```
+
+Return only what the page needs, as above, rather than the other partner's raw response.
+
+## What Hint restricts, and why
+
+The credential belongs to the practice and the other partner, not to your app. Hint keeps it on its side so that a bug or a compromise in your function cannot leak it or point it anywhere else.
+
+- **The function never holds the credential.** Hint adds it as `Authorization: Bearer <credential>` after the function hands over the request, replacing any `Authorization` header the function set. No `hint.*` call returns it. Hint scrubs it from the run's log and error message (`[FILTERED]`).
+- **Bearer only.** Hint sends the credential as a bearer token and nothing else. A partner API that expects another scheme (an API-key header, basic auth, a signed request) cannot be called this way.
+- **Only the connection's base URL.** The URL must equal the base URL the partner pushed, or start with it followed by `/`. The comparison is on the text, so use the base URL's scheme, host and path exactly as the partner gives it: with a base URL of `https://api.acmelabs.example/v1`, `https://api.acmelabs.example/v1/results` is allowed and `https://api.acmelabs.example/v2/results` is refused.
+- **`hint.fetch`'s rules still apply.** HTTPS on port 443 only, the host must resolve to a public address, and redirects are returned to the function rather than followed. A redirect to another host cannot be followed with the credential.
+- **Looked up on every call.** A credential the partner rotates is used on the next call. One the partner revokes, or an uninstall of the partner's product, stops the next call.
+- **No discovery.** A function cannot list the practice's connections or read a connection's base URL. Call it and handle the "no usable connection" error.
+
+## Errors
+
+A refused call throws an `Error` whose message is all the function gets. A response from the other partner, whatever its status, does not throw: check `status`.
+
+| Message | Cause | What to do |
 |---|---|---|
-| `direct` | Call the partner's API server-to-server | Use `payload` as the bearer credential against `base_url` |
-| `proxy` | The partner expects Hint to broker the call | Do **not** handle the raw secret. Treat `payload` as absent and surface the integration as unavailable |
+| `hint.withCredentialFetch: the practice has no usable <slug> connection` | The practice has no active installation of that product, or the partner never pushed a credential (or one without a base URL), or revoked it | An expected state, not a bug: catch it and tell the user to connect that partner. Uncaught, the run ends `error`, and a background run is retried (5 attempts in all), each failing the same way until the practice connects |
+| `hint.withCredentialFetch: the app does not declare the <slug> connection` | The slug is not in the live revision's `connections` | Add it and upload a new revision |
+| `hint.withCredentialFetch: <url> is not under the <slug> connection's URL` | The URL is outside the partner's base URL | Fix the URL; check the base URL with the partner |
+| `hint.withCredentialFetch is not available here` | Called from a partner-scope function | Call it from an installation-scope function |
+| `hint.withCredentialFetch: over 10 calls in one invocation` · `… no time left in this invocation` | The run's outbound cap or time ran out | See [Limits](#limits) |
+| `hint.fetch only calls https URLs on the default port` · `hint.fetch: <host> resolves to a private address` · `hint.fetch: <host> timed out` · `hint.fetch: could not connect to <host>` · `hint.fetch: response body is over … bytes` | The request itself, under `hint.fetch`'s rules | Same as for `hint.fetch` |
+| `status` 401 or 403 in the result | The other partner refused the credential it issued | Tell the user to reconnect with that partner; retrying does not help |
 
-Code that assumes `direct` will mishandle a `proxy` partner.
+An undeclared slug, a URL outside the base URL, or a URL `hint.fetch` refuses ends a run that does not catch it as `egress_denied`, which is never retried. The thrown message is in the run's `error_message` on `GET /api/partner/products/:product_id/app/invocations`; the page never gets it, so return your own status (as in the example) when the page should say why.
 
-**4. Treat it as rotatable.** Fetch it when you need it, or at boot — never bake it
-into committed config or a build artifact. A partner can rotate it at any time, and
-it is deactivated when the practice uninstalls. A `404` means there is no active
-credential any more: re-run discovery rather than retrying the fetch.
+## Limits
 
-**5. These calls only work from your deployed Hint app.** Both endpoints refuse
-requests that do not originate from your app running on Hint's managed deployment
-platform, so a token copied onto a laptop cannot read a credential. Expect `403
-Access forbidden.` when testing from anywhere else — that is the gate working, not a
-broken token. Exercise this path from a deployed revision.
-
-## Worked example
-
-```js
-// Server-side. `accessToken` is the practice-scoped token from the session row.
-async function callPartner(accessToken, productSlug, path) {
-  const credential = await hintApiAs(
-    accessToken, 'GET', `/api/provider/installations/${encodeURIComponent(productSlug)}/credential`
-  ).then((r) => (r.status === 200 ? JSON.parse(r.body) : null));
-
-  if (!credential) throw new Error('No active credential for ' + productSlug);
-  if (credential.call_path === 'proxy') throw new Error('Partner requires brokered calls');
-
-  const upstream = await fetch(credential.base_url.replace(/\/$/, '') + path, {
-    headers: {
-      Authorization: `Bearer ${credential.payload}`,
-      Accept: 'application/json',
-    },
-  });
-  return upstream.json();   // only this is returned to the browser
-}
-```
-
-## Troubleshooting
-
-| Symptom | Cause |
+| | |
 |---|---|
-| `403 Access forbidden.` | The call did not come from your deployed Hint app — see rule 5 |
-| `404` on the fetch | No active credential for that product; the partner may have revoked or rotated it |
-| `404` on the fetch, slug looks right | You passed an installation id instead of `product_slug` |
-| `428 Precondition Required` | You used the partner-wide `HINT_API_KEY` instead of the practice-scoped access token |
-| Discovery returns `[]` | The practice holds no active partner credentials — not an error |
+| Calls per run | 10, shared with `hint.fetch` |
+| Request body | 256 KB |
+| Response body | 1 MB |
+| Connect / read | 5 s each, and never past the run's own limit (10 s for a request run, 60 s for a background run) |
+| `retry` | `true` or `{ attempts: n }`: up to 3 tries on 429, 502, 503, 504 and failed connections, honoring `Retry-After` up to 5 s |
+
+Host calls run one at a time, so `Promise.all` over several calls is no faster than awaiting them in turn.
+
+## Testing in a sandbox
+
+Use a sandbox practice that has your app installed and an installation of the other product with a pushed credential. When you own both products (for example to test against your own second app), push the credential to the other product's installation yourself with Push Practice Credential; otherwise ask that partner to set one up in their sandbox. Then call the function and read its run: `outbound_calls` counts each `hint.withCredentialFetch`, and `error_message` holds any refusal.
