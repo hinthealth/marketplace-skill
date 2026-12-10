@@ -165,6 +165,14 @@ While issuing is blocked for the practice (below), a defaulted charge with a cov
 discount is the exception: it takes the new price, and the patient's coverage is
 applied to that price.
 
+Clearing it one charge at a time does not stop the next order of the same test
+arriving defaulted. Send `save_as_item_price: true` with `price_in_cents` on that same
+PATCH to publish the charge's charge item at that price: it joins the practice's
+catalog, so later charges for that code are priced from it. The catalog takes the unit
+price you send, before any coverage discount. It needs permission to manage charge
+items - 403 without it - and is ignored when the charge has no charge item, the item is
+already published, or no price is applied.
+
 Practices can have issuing blocked while an invoice holds a defaulted charge. Then
 `POST /api/provider/customer_invoices/:id/issue` returns 400 with `code: "bad_request"`
 and a `message` that does not name the charges, and the invoice stays `draft`. Find
