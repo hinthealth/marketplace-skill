@@ -144,32 +144,39 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 | `hint.api.list(path, params, { maxRows })` | both | Every row of a list endpoint, 100 per page, 1,000 rows unless asked, at most 10,000. Each page counts as one call. |
 | `hint.api(method, path, params, { installation: 'inst-…' })` | partner | Runs the call as that installation of this app. Required in partner scope (without it the call throws); refused in installation scope. Another app's installation answers 404, one not installed (removed, deactivated, pending, onboarding) 409. |
 | `hint.partnerApi(method, path, params)` + `.response` / `.list` | partner | Any public Partner API endpoint (`/api/partner/*`), as the user who opened the admin page; anything the public Partner API does not list is refused. |
-| `hint.fetch(url, { method, headers, body, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` (`body` is text; parse JSON yourself). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or the body is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB, 5 s to connect and 5 s to read. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
-| `fetch`, `Headers`, `Response` | both | A standard `fetch` over `hint.fetch`, so fetch-based libraries work under the same rules. No streaming. |
-| `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL; the function never sees the credential. Throws when the practice has no usable connection. Full contract: [`partner-credentials.md`](./partner-credentials.md). |
+| `hint.fetch(url, { method, headers, body, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` (`body` is text; parse JSON yourself). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or the body is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB; connecting and reading each have a timeout, and neither outlasts the run's own time limit. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
+| `fetch`, `Headers`, `Response` | both | A standard `fetch` over `hint.fetch`, so fetch-based libraries work under the same rules. No streaming, and bodies are UTF-8 text both ways: a `Uint8Array` request body is sent as text, and `arrayBuffer()` returns the text's bytes, so binary content (an image, a PDF) does not survive a round trip. |
+| `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL; the function's code never reads the credential. Throws when the practice has no usable connection. Full contract: [`partner-credentials.md`](./partner-credentials.md). |
 | `hint.config.get(name)` · `hint.config.names()` | both | A declared config value (null when unset); an undeclared name throws. |
 | `hint.functions.enqueue(name, payload, { key, delaySeconds })` | installation | Starts an `enqueue` function in the same installation, with no user. Resolves `{ id, deduplicated }`. `key` dedupes while a run with that key is still queued; `delaySeconds` up to 7 days; payload up to 64 KB; at most 5 enqueues deep. |
 | `hint.webhooks.url(name)` | installation | This installation's inbound URL for a `webhook` function (`https://api.hint.com/api/apps/webhooks/<token>`), to register with the vendor. |
 | `hint.log(level, message, data)` · `console.log/info/debug/warn/error` | both | The run's log: levels `debug`, `info`, `warn`, `error`; 200 lines or 32 KB, then truncated. Secret config values are scrubbed. |
 | `hint.now()` | both | The current time as a `Date`. |
 | `crypto.randomUUID()`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` | both | Standard. |
+| `Intl`, `Date`, `JSON`, `Math` and the rest of the JavaScript language | both | Standard. `Intl` knows time zones: format a practice's local time with `timeZone`. |
 
-**Not available:** `setTimeout`/`setInterval` (use `retry` on `hint.fetch`, or `hint.functions.enqueue` with `delaySeconds`), Node built-ins, `process.env`, `Buffer`, `WebAssembly`, `crypto.subtle`. Calling a `hint.*` method the run's scope lacks throws ("hint.data is not available here").
+**Not available:** `setTimeout`/`setInterval`/`queueMicrotask` (use `retry` on `hint.fetch`, or `hint.functions.enqueue` with `delaySeconds`), `URL` and `URLSearchParams` (build URLs as strings with `encodeURIComponent`), `structuredClone`, `XMLHttpRequest`, Node built-ins, `require`, `process.env`, `Buffer`, `WebAssembly`, `crypto.subtle`. Calling a `hint.*` method the run's scope lacks throws ("hint.data is not available here").
 
-**Host calls run one at a time.** `Promise.all` over `hint.*` calls gives no parallelism; it only costs memory.
+**A library that waits on a timer fails** with `ReferenceError: setTimeout is not defined`. pdf-lib does in `save()` once a document has more than 50 objects: call `pdfDoc.save({ objectsPerTick: Infinity })`, which never waits.
+
+**Host calls run concurrently.** `Promise.all` over several `hint.*` calls overlaps them, and each still counts against the run's caps. Everything they return is held in the run's memory at once, so page through large reads instead of fanning out.
 
 `hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null.
+
+Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `date`/`datetime` field values are ISO 8601 strings, not `Date`s. Wrap one in `new Date(…)` to compute with it.
 
 ### Limits per run
 
 | | Request runs | Background runs |
 |---|---|---|
 | Time | 10 s | 60 s |
-| Memory | 128 MB | 128 MB |
+| Memory (heap and byte arrays together) | 128 MB | 128 MB |
 | `hint.fetch` + `hint.withCredentialFetch` | 10 calls | 10 calls |
+| `hint.fetch` response | 1 MB | 1 MB |
 | `hint.api` (all installations together) | 100 calls | 100 calls |
 | `hint.partnerApi` | 100 calls | n/a |
-| `hint.api` / `hint.partnerApi` response | 5 MB | 5 MB |
+| `hint.data` | 2,000 calls a minute | 2,000 calls a minute |
+| `hint.api` / `hint.partnerApi` / `hint.data` response | 5 MB | 5 MB |
 | Request body from the page or a webhook | 256 KB | 64 KB payload (enqueue) |
 | Response | 1 MB | (ignored) |
 | Log | 200 lines / 32 KB | 200 lines / 32 KB |
@@ -199,7 +206,7 @@ Load the SDK from the Hint API:
 
 | Call | What it does |
 |---|---|
-| `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504) or never started (503). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired) or after 60 s. A 429 is retried for you. |
+| `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504), never started (503) or could not be run (502, "The function could not be run": try again). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired) or after 60 s. A 429 is retried for you. |
 | `HintSDK.api(method, path, params)` · `.response` · `.list` | `/api/provider/*` from a practice page, as the pane's session, within `hintApi.pageScopes`. Same contract as `hint.api`; rejects with `HintSDK.ApiError`. |
 | `HintSDK.partnerApi(method, path, params)` · `.response` · `.list` | The public Partner API from the `partner_admin` page, as the user who opened it. |
 
