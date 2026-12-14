@@ -486,16 +486,16 @@ function renderCorePage(sessionKey, session) {
   <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Text:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #EFF5FD; padding: 20px; color: #1D2334; }
-    .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 12px; padding: 24px; max-width: 600px; margin: 0 auto; }
+    body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F6F9FD; padding: 20px; color: #1D2334; }
+    .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 8px; box-shadow: 0 1px 2px rgba(55,64,88,0.07), 0 2px 8px rgba(55,64,88,0.10); padding: 16px 20px; max-width: 600px; margin: 0 auto; }
     h1 { font-size: 24px; font-weight: 400; margin-bottom: 8px; }
-    .badge { display: inline-block; background: #DCFCE7; color: #00602D; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; vertical-align: middle; }
+    .badge { display: inline-block; background: #DCFCE7; color: #00602D; padding: 2px 8px; border-radius: 4px; font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.5px; vertical-align: middle; }
     .badge-pending { background: #FEF3C6; color: #973C00; }
-    .info { color: #43739E; font-size: 14px; margin-top: 12px; }
+    .info { color: #43739E; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; margin-top: 12px; }
     .info p { margin-bottom: 4px; }
-    .pending { color: #43739E; font-size: 14px; margin-top: 12px; line-height: 1.5; }
-    .btn-primary { background: #0E68E2; color: #FFFFFF; border: none; border-radius: 8px; padding: 8px 16px; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-    .btn-primary:hover { background: #0D60D0; }
+    .pending { color: #43739E; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; margin-top: 12px; }
+    .btn-primary { background: #0E68E2; color: #FFFFFF; border: none; border-radius: 9999px; height: 32px; padding: 0 16px; font-family: inherit; font-size: 14px; line-height: 16px; font-weight: 500; cursor: pointer; }
+    .btn-primary:hover { background: #0D5FCF; }
   </style>
 </head>
 <body>
@@ -553,12 +553,12 @@ function renderClinicalInteraction(sessionKey, session) {
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #EFF5FD; padding: 16px; color: #1D2334; }
-    .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 12px; padding: 20px; }
+    .card { background: #FFFFFF; border: 1px solid #E6ECF4; border-radius: 8px; box-shadow: 0 1px 2px rgba(55,64,88,0.07), 0 2px 8px rgba(55,64,88,0.10); padding: 12px 16px; }
     h2 { font-size: 18px; font-weight: 400; margin-bottom: 8px; }
     .patient-info { background: #EFF5FD; border: 1px solid #C4DCF8; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
-    .patient-info .label { font-size: 11px; color: #43739E; font-weight: 500; letter-spacing: 0.5px; }
-    .patient-info .name { font-size: 16px; font-weight: 700; margin-top: 2px; color: #1D2334; }
-    .info { color: #43739E; font-size: 12px; }
+    .patient-info .label { font-size: 11px; line-height: 16px; color: #43739E; font-weight: 500; letter-spacing: 0.5px; }
+    .patient-info .name { font-size: 16px; line-height: 24px; font-weight: 700; letter-spacing: 0.15px; margin-top: 4px; color: #1D2334; }
+    .info { color: #43739E; font-size: 12px; line-height: 16px; letter-spacing: 0.4px; }
   </style>
 </head>
 <body>
@@ -599,15 +599,15 @@ function renderSettings(sessionKey, session) {
   <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Text:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #FFFFFF; padding: 24px; color: #1D2334; }
+    body { font-family: "Wix Madefor Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F6F9FD; padding: 24px; color: #1D2334; }
     h1 { font-size: 18px; font-weight: 400; line-height: 24px; margin-bottom: 8px; }
     .subtitle { color: #43739E; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; margin-bottom: 24px; }
     .field { margin-bottom: 16px; }
-    label { display: block; font-size: 14px; font-weight: 500; line-height: 16px; margin-bottom: 6px; color: #1D2334; }
-    input[type="text"], input[type="password"] { width: 100%; padding: 8px 10px; border: 1px solid #C4DCF8; border-radius: 8px; font-size: 14px; font-family: inherit; }
-    button { background: #0E68E2; color: #FFFFFF; border: 0; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-family: inherit; font-weight: 500; cursor: pointer; }
-    button:hover { background: #0D60D0; }
-    .info { color: #43739E; font-size: 12px; margin-top: 24px; }
+    label { display: block; font-size: 14px; font-weight: 500; line-height: 16px; margin-bottom: 8px; color: #1D2334; }
+    input[type="text"], input[type="password"] { width: 100%; height: 36px; padding: 0 12px; border: 1px solid #C4DCF8; border-radius: 4px; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; font-family: inherit; }
+    button { background: #0E68E2; color: #FFFFFF; border: 0; border-radius: 9999px; height: 32px; padding: 0 16px; font-size: 14px; line-height: 16px; font-family: inherit; font-weight: 500; cursor: pointer; }
+    button:hover { background: #0D5FCF; }
+    .info { color: #43739E; font-size: 12px; line-height: 16px; letter-spacing: 0.4px; margin-top: 24px; }
   </style>
 </head>
 <body>
@@ -637,7 +637,7 @@ server.listen(port, () => console.log(APP_CONFIG.name + ' listening on ' + port)
 1. Replace `APP_NAME_HERE` with the app name.
 2. Replace `APP_SLUG_HERE` with the product's `slug`, or the app name lowercased and hyphenated if the product has none. It goes in the `User-Agent` the app sends to Hint (see [`api-conventions.md`](./api-conventions.md#user-agent)).
 3. Replace `SURFACE_TYPE_HERE` with `core_page`, `clinical_interaction`, or `settings`.
-4. Customize the matching renderer (`renderCorePage`, `renderClinicalInteraction`, or `renderSettings`) with the app's actual UI. Use the tokens from [`brand-styles.md`](./brand-styles.md) so the embedded surface looks native inside Hint.
+4. Customize the matching renderer (`renderCorePage`, `renderClinicalInteraction`, or `renderSettings`) with the app's actual UI. Use the tokens from [`brand-styles.md`](./brand-styles.md) and the component rules in [`ui-components.md`](./ui-components.md) so the embedded surface looks native inside Hint.
 5. Add app-specific API routes (e.g. `/api/messages`, `/api/pets`) in the marked section. Every handler that touches tenant data MUST call `requireSession(req, res)` and scope queries by `session.practice_id`.
 6. Add any app-specific client-side JavaScript in the HTML.
 
