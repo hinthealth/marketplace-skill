@@ -145,6 +145,8 @@ None of the server-app material applies here: no `server.js`, handshake, `/hint/
 
 ## Step H3: Design the data and create the models
 
+First, look for other partners' APIs the app could use. List the marketplace products that share API credentials, read their specs, and suggest the ones that fit what the app does ([how](../_common/partner-credentials.md#find-partners-to-connect-to)). A connection the user accepts changes what the app needs to store, because data it reads from that partner doesn't have to be copied into a model. Record each accepted connection for the manifest in Step H4.
+
 Decide what the app stores per practice, and create each model with `POST /api/partner/products/$PRODUCT_ID/app/models` ([body and field types](../_common/hint-app-runtime.md#models-and-config-partner-api-partner-key)). Give a model a `key` when a record mirrors something with an id of its own (a vendor's id, a patient plus a date), so a retried function cannot create it twice. Mark fields the practice's browser must never see `function_only`, and personal data `sensitive`. Create the models before the first upload: a revision whose manifest names a missing model fails its build.
 
 If the functions need outside credentials, store them as secret config now: `POST .../app/configs` with `{"config": {"name": "VENDOR_API_KEY", "value": "…", "secret": true}}`. Ask the partner for the value; never write it into the code, the manifest or a log.
@@ -153,7 +155,7 @@ If the functions need outside credentials, store them as secret config now: `POS
 
 Build the package layout in a temp directory:
 
-1. `hint.app.json` with `schemaVersion: 1`, the surfaces the user picked (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
+1. `hint.app.json` with `schemaVersion: 1`, the surfaces the user picked (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, the slug of each connection from Step H3 in `connections`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
 2. `web/package.json` with a `build` script that writes `web/dist/` (a plain copy step is enough for a no-framework page). Put all page code in `.js` files: the page's security policy blocks inline scripts. Load `https://api.hint.com/hint-sdk.js`, call `HintSDK.init`, read where the page is from `GET /api/apps/session`, and call the app's functions with `HintSDK.functions.call`. Apply [`_common/brand-styles.md`](../_common/brand-styles.md) and its responsive and empty-state patterns, as for any surface.
 3. One file per function under `functions/`, each with a default export `(request, ctx) => …`. Do outside calls, writes to the Hint API and anything that needs a secret in functions, not on the page. Use `hint.data` for the app's records, `hint.api` for Hint data, `hint.fetch` for declared hosts. No npm packages and no Node built-ins: write small helpers by hand, or commit pure-JS library source under `vendor/`.
 
