@@ -40,6 +40,7 @@ Each product in the list carries:
 | `issuance_mode` | `push` when the partner pushes each installing practice a credential for its API. Only these products can be connections. `null` otherwise |
 | `spec_url` | The partner's OpenAPI spec, or `null` |
 | `docs_url` | The partner's API documentation, or `null` |
+| `base_url` | The base endpoint of the partner's API, or `null` when the partner hasn't declared one. It names the API, not the address your app calls — the practice's own credential carries that |
 | `id`, `exchange_url`, `call_path`, `created_at`, `updated_at` | Not needed to choose a connection |
 
 ```json
@@ -53,6 +54,7 @@ Each product in the list carries:
     "issuance_mode": "push",
     "exchange_url": null,
     "call_path": "direct",
+    "base_url": "https://api.acmelabs.example/v2",
     "created_at": "…",
     "updated_at": "…"
   }
@@ -63,7 +65,7 @@ To recommend connections:
 
 1. Keep the products whose `api_credentials_configuration.issuance_mode` is `push`, leaving out your own partner's products.
 2. Keep the ones whose `name`, `summary` and `categories` relate to what the app does. A lab viewer could pull results from a lab product, and a billing dashboard could pull payments from a payments product.
-3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). Use the spec's `servers` entry as the base URL to check against, and confirm the real base URL with that partner, since the credential carries it.
+3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). To know which API you are reading, take `base_url` when the partner has declared one and the spec's `servers` entry otherwise. Neither is the address the app ends up calling: the practice's credential carries that, and it can differ per practice, so don't hardcode a base URL from here.
 4. Suggest the connections to the user: name the product and the data or action it adds, and point out that the app only gets it in practices that have installed that product. Add a connection only when the user agrees.
 
 When no product pushes credentials, or none fits, say so and move on: the app works without connections. A product whose configuration is not `push` may still publish `spec_url` or `docs_url`, but practices get no credential for it, so it cannot be a connection.
