@@ -260,8 +260,8 @@ DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
 }
 ```
 
-- **The list holds everyone's notes**, not only yours: practice users and other partners add them too. `created_by.type` is `user` or `partner`, and `created_by` can be `null`. To find your own, match `created_by.id` to your partner ID.
-- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `404`. Any note can be flagged or unflagged.
+- **The list holds everyone's notes**, not only yours: users and other partners add them too (Hint staff appear as `System Admin`). `created_by.type` is `user` or `partner`, and `created_by` can be `null`. To find your own, match `created_by.id` to your partner ID.
+- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `404`. Notes from any creator can be flagged or unflagged, but updating one whose `created_by` is `null` can return `422`.
 - **`flagged` is ignored on create.** Create the note, then `PATCH` it with `flagged: true`.
 - **The only filter is `flagged`** (`?flagged=true`), along with `limit` and `offset`. There is no `updated_at` filter, so page the whole list to sync.
 - **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
