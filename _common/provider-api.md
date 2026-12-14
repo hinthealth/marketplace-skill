@@ -236,6 +236,36 @@ naming a product the practice has not installed is also a `400`.
 
 Calls made from inside an embedded surface do not need it: the session already names the product.
 
+## Patient notes
+
+Notes are the short staff notes on a patient's page in Hint, such as "Prefers to be called after 5pm". They are not clinical documentation: use a clinical note interaction (`/api/provider/patients/{id}/interactions/clinical_note`) for that.
+
+```
+GET    /api/provider/patients/{patient_id}/notes        → list, newest first
+GET    /api/provider/patients/{patient_id}/notes/{id}
+POST   /api/provider/patients/{patient_id}/notes        { "content": "..." }
+PATCH  /api/provider/patients/{patient_id}/notes/{id}   { "content": "...", "flagged": true }
+DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
+```
+
+```json
+{
+  "id": "not-ab12C345DeF6",
+  "patient": { "id": "pat-ab12C345DeF6", "name": "Jordan Rivera" },
+  "content": "Prefers to be called after 5pm",
+  "flagged": false,
+  "created_by": { "id": "ptr-ab12C345DeF6", "name": "Acme Scheduling", "type": "partner" },
+  "created_at": "2026-12-01T10:00:00.000000-08:00",
+  "updated_at": "2026-12-01T10:00:00.000000-08:00"
+}
+```
+
+- **The list holds everyone's notes**, not only yours: practice users and other partners add them too. `created_by.type` is `user` or `partner`, and `created_by` can be `null`. To find your own, match `created_by.id` to your partner ID.
+- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `404`. Any note can be flagged or unflagged.
+- **`flagged` is ignored on create.** Create the note, then `PATCH` it with `flagged: true`.
+- **The only filter is `flagged`** (`?flagged=true`), along with `limit` and `offset`. There is no `updated_at` filter, so page the whole list to sync.
+- **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
+
 ## `patient_access` — which interactions the patient can see
 
 Clinical interactions carry a boolean `patient_access` field on both the list (`GET /api/provider/interactions`) and detail endpoints. It is `true` when the interaction has been shared with the patient and is viewable by them, `false` otherwise. Use it to decide what a patient-facing surface should display — do not assume every interaction returned by the Provider API is patient-viewable.
