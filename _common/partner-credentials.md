@@ -148,7 +148,7 @@ A refused call throws an `Error` whose message is all the function gets. A respo
 | `hint.withCredentialFetch: the app does not declare the <slug> connection` | The slug is not in the live revision's `connections` | Add it and upload a new revision |
 | `hint.withCredentialFetch: <url> is not under the <slug> connection's URL` | The URL is outside the partner's base URL | Fix the URL; check the base URL with the partner |
 | `hint.withCredentialFetch is not available here` | Called from a partner-scope function | Call it from an installation-scope function |
-| `hint.withCredentialFetch: over 10 calls in one invocation` · `… no time left in this invocation` | The run's outbound cap or time ran out | See [Limits](#limits) |
+| `hint.withCredentialFetch: over 10 calls in one invocation` · `… no time left in this invocation` · `hint.fetch: no time left in this invocation` | The run's outbound cap ran out, or its time ran out before or during the call | See [Limits](#limits) |
 | `hint.fetch only calls https URLs on the default port` · `hint.fetch: <host> resolves to a private address` · `hint.fetch: <host> timed out` · `hint.fetch: could not connect to <host>` · `hint.fetch: response body is over … bytes` | The request itself, under `hint.fetch`'s rules | Same as for `hint.fetch` |
 | `status` 401 or 403 in the result | The other partner refused the credential it issued | Tell the user to reconnect with that partner; retrying does not help |
 
@@ -161,7 +161,7 @@ An undeclared slug, a URL outside the base URL, or a URL `hint.fetch` refuses en
 | Calls per run | 10, shared with `hint.fetch` |
 | Request body | 256 KB |
 | Response body | 1 MB |
-| Connect / read | Each has a timeout, and neither goes past the run's own limit (10 s for a request run, 60 s for a background run) |
+| Connect / read | Connect up to 5 s. Read up to 5 s in a request run and on a `proxy` connection whatever the trigger; on a `direct` connection in a background run, up to the rest of the run. Neither goes past the run's own limit (10 s for a request run, 60 s for a background run); a call that misses a bound throws `hint.fetch: <host> timed out` |
 | `retry` | `true` or `{ attempts: n }`: up to 3 tries on 429, 502, 503, 504 and failed connections, honoring `Retry-After` up to 5 s |
 
 Host calls run concurrently: `Promise.all` over several calls overlaps them, and each one still counts toward the 10.
