@@ -265,6 +265,8 @@ DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
 - **`flagged` is ignored on create.** Create the note, then `PATCH` it with `flagged: true`.
 - **The only filter is `flagged`** (`?flagged=true`), along with `limit` and `offset`. There is no `updated_at` filter, so page the whole list to sync.
 - **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
+- **Writes need a writable key.** A read-only key can list and show notes; creating, updating or deleting one returns `403`.
+- **On a Hint App, notes fall under the `patients` scope.** Their path starts with `/api/provider/patients`, so reading them needs `patients:read` and writing them needs `patients:write`, which allows every write to patients.
 
 ## `patient_access` — which interactions the patient can see
 
