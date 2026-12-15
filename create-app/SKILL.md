@@ -69,14 +69,13 @@ curl -s "$HINT_API_URL/api/partner/partner" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-This endpoint returns a small public profile, so most of these fields may be absent. **A missing field means "not published here", never "false" or "not set"** — read whichever are present and move on without asking the user about the rest:
+This endpoint returns a small public profile, so a field may be absent. **A missing field means "not published here", never "false" or "not set"** — read whichever are present and move on without asking the user about the rest:
 - `name` — partner name (often empty on a brand-new sandbox; the partner can set it later via `PATCH /partner/partner`)
-- `slug` — URL-safe identifier; usually absent. Nothing in this skill needs it, so don't chase it or block on it.
-- `custom_apps_enabled` — whether Hint has enabled custom apps (Hint Apps) for this partner. Usually absent.
+- `custom_apps_enabled` — whether Hint has enabled custom apps (Hint Apps) for this partner. Older deployments and sandboxes omit it entirely.
 
 **A Hint App requires custom apps to be enabled for the partner.** Hint support turns it on; the partner can't, and on a practice-initiated start the practice can't either. While it's off, every Hint App upload is rejected with "Custom apps are not enabled for this partner". Branch on what the response actually contains:
 
-- **`custom_apps_enabled` is absent** → continue, whichever mode the user picked. Absent is unknown, not disabled — most partners with custom apps on will see no flag here. If they are in fact off, the revision upload in Step H5 says so plainly; handle it then (see [Troubleshooting](#troubleshooting)). Don't warn the user, don't draft a support email, and don't stop.
+- **`custom_apps_enabled` is absent** → continue, whichever mode the user picked. Absent is unknown, not disabled — an older deployment or sandbox simply doesn't publish the flag. If custom apps are in fact off, the revision upload in Step H5 says so plainly; handle it then (see [Troubleshooting](#troubleshooting)). Don't warn the user, don't draft a support email, and don't stop.
 - **`custom_apps_enabled: true`** → continue.
 - **`custom_apps_enabled: false`, and the user picked Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
 - **`custom_apps_enabled: false`, and the user picked Hint App (or came in on a practice-initiated start)** → stop here and don't build the app. Tell the user that Hint Apps aren't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. On a practice-initiated start there's no other path, so end the session once they have the next step. Once support confirms it's on, continue — don't wait for this GET to report `true`.
@@ -170,7 +169,7 @@ Before writing Hint API calls, read [`_common/provider-api-fields.md`](../_commo
 
 ## Step H5: Deploy
 
-Zip the folder with `hint.app.json` at the root and upload it as a revision, then poll `GET .../app/revisions` until the revision is `built` (or `build_failed` / `failed`). Commands, the status table and the build-failure causes are in [Deploy](../_common/hint-app-runtime.md#deploy). Once `built`, the page deploys within about a minute and the revision is live for every installation.
+Zip the folder with `hint.app.json` at the root and upload it as a revision, then poll `GET .../app/revisions` until the revision is `built` (or `build_failed` / `failed`). On `build_failed`, `build_log` on the revision says why — read it before guessing. Commands, the status table and the build-failure causes are in [Deploy](../_common/hint-app-runtime.md#deploy). Once `built`, the page deploys within about a minute and the revision is live for every installation.
 
 ## Step H6: Place the surfaces
 
@@ -446,6 +445,6 @@ Response shape: `{ "url": "https://...", "expires_at": "<iso8601>" }`. Request a
 - **Handshake fails with 401** — Most common cause: `HINT_WEBHOOK_SECRET` on the partner's deployment doesn't match the backend's current **Webhooks Signature Key** in the Partner Portal (visible under Webhook Settings). If the partner ever rotated that key, the env var is now stale — have them set the current value on their deployment. The template's verifier logs the last 4 chars of the env var on mismatch — compare against the portal's current key.
 - **Headless connect fails** — The API URL env var may not point to the correct Hint API instance.
 - **Embedded page doesn't load** — Verify the surface exists and the `source_url` matches `$APP_URL` + the correct route for the surface type.
-- **(Hint App) Revision ends `build_failed`** — The API does not return the build log yet. Check the causes listed under [Deploy](../_common/hint-app-runtime.md#deploy), fix the package and upload again; if none applies, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id.
+- **(Hint App) Revision ends `build_failed`** — Read `build_log` on the revision (`GET .../app/revisions`) first: it carries the manifest-validation or bundler error that caused the failure. Only if the log doesn't explain it, check the causes listed under [Deploy](../_common/hint-app-runtime.md#deploy). Fix the package and upload again; if neither the log nor those causes explains it, contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id.
 - **(Hint App) A function call answers `500` "The function failed"** — The function threw. Its message and stack are in `error_message` on `GET /api/partner/products/$PRODUCT_ID/app/invocations`; the page never sees them.
 - **(Hint App) The page is blank or a script is refused** — The page's security policy blocked it: inline scripts are never allowed, and outside scripts, styles, fonts and frames must be listed in `browserSources`. The browser console names the blocked resource.

@@ -266,7 +266,7 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/revisions" \
   -F "code_archive=@/tmp/hint-app.zip;type=application/zip"
 ```
 
-Poll `GET .../app/revisions` (a bare array) for the revision's `status`:
+Poll `GET .../app/revisions` (a bare array) for the revision's `status`. Each revision also carries `service_url`, `commit_sha`, `created_at` and `build_log` — the build's own output, `null` until a build has produced any.
 
 | `status` | Meaning |
 |---|---|
@@ -276,7 +276,9 @@ Poll `GET .../app/revisions` (a bare array) for the revision's `status`:
 | `build_failed` | The manifest, a model, `package.json` or a function bundle was refused. |
 | `failed` | The upload itself was refused (for example a server app, or no `hint.app.json` at the root). |
 
-The newest `built` revision whose page has deployed is live; there is no promote step. `service_url` on the revision is the site; open `<service_url>/<page path after web/dist/>` to see the new build. The API does not return the build log yet: when a revision ends `build_failed`, check the causes above (an invalid or unknown manifest key, a model the manifest names that is missing in that environment, `dependencies` in the root `package.json`, an import of a Node built-in or of a file outside the app, a function bundle over 5 MB, a `cron` more frequent than 5 minutes) and contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id if none applies.
+The newest `built` revision whose page has deployed is live; there is no promote step. `service_url` on the revision is the site; open `<service_url>/<page path after web/dist/>` to see the new build.
+
+When a revision ends `build_failed`, **read `build_log` on the revision first** — it carries the actual manifest-validation or bundler error and usually names the key, model, import or file at fault. It is `null` until a build has produced output, so a `pending` or `pushed` revision has none yet. Only when the log doesn't explain the failure, fall back to the usual causes (an invalid or unknown manifest key, a model the manifest names that is missing in that environment, `dependencies` in the root `package.json`, an import of a Node built-in or of a file outside the app, a function bundle over 5 MB, a `cron` more frequent than 5 minutes), and contact [devsupport@hint.com](mailto:devsupport@hint.com) with the revision id if none of those applies either.
 
 ### Place the surfaces
 
