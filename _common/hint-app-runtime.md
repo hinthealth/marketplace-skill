@@ -161,7 +161,7 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 
 **Host calls run concurrently.** `Promise.all` over several `hint.*` calls overlaps them, and each still counts against the run's caps. Everything they return is held in the run's memory at once, so page through large reads instead of fanning out.
 
-`hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null.
+`hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'rate_limited'` (429, the run is over its calls a minute), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null. `hint.functions.enqueue` and a `proxy` `hint.withCredentialFetch` count against the same calls a minute, and past it reject with an `Error` whose `code` is `'rate_limited'`. Hint does not retry a `rate_limited` call.
 
 Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `date`/`datetime` field values are ISO 8601 strings, not `Date`s. Wrap one in `new Date(…)` to compute with it.
 
@@ -175,7 +175,7 @@ Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `
 | `hint.fetch` response | 1 MB | 1 MB |
 | `hint.api` (all installations together) | 100 calls | 100 calls |
 | `hint.partnerApi` | 100 calls | n/a |
-| `hint.data` | 2,000 calls a minute | 2,000 calls a minute |
+| `hint.data` + `hint.functions.enqueue` + `proxy` `hint.withCredentialFetch` | 2,000 calls a minute | 2,000 calls a minute |
 | `hint.api` / `hint.partnerApi` / `hint.data` response | 5 MB | 5 MB |
 | Request body from the page or a webhook | 256 KB | 64 KB payload (enqueue) |
 | Response | 1 MB | (ignored) |
