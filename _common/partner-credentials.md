@@ -25,13 +25,27 @@ curl "$HINT_API_URL/api/partner/marketplace/products" \
   -H "Authorization: Bearer $HINT_API_KEY"
 ```
 
+Every partner reads the same catalog: every publicly listed product, whoever built it. One call returns all of them, with no `limit` or `offset`. `?q=` searches the product name and the name it is built by, `?status=live` narrows it to a listing status, and `GET /api/partner/marketplace/products/<slug>` returns one product.
+
+| Answer | What it means | What to do |
+|---|---|---|
+| `200` with products | The catalog | Choose from it as below |
+| `200` with `[]` | A sandbox key, or nothing publicly listed fits | Build the app without a connection |
+| `404` | The partner account is pinned to an API version before `2026-04-08`, which has no catalog endpoint | Build the app without a connection, and write to devsupport@hint.com if connections matter to it |
+| `401` or `403` | Not a partner API key, or the key is revoked | Fix the key before reading anything into the answer |
+
+**A sandbox key normally returns `[]`.** A sandbox holds your own sandbox product and nothing else, and that product is unlisted, so there is no publicly listed product to return. Research connections with the live partner key, then build and test in the sandbox.
+
+**When the catalog is empty or unreachable, do not ask the user for another vendor's API key.** Pasted keys are what practice credentials exist to remove: a key the user hands you is not a connection, it earns no `connections` entry, and `hint.withCredentialFetch` cannot use it. Say the catalog gave you nothing, build the app without the connection, and add one later when that partner starts pushing credentials. (A key to *your own* service is different - it belongs in secret config, as above.)
+
 Each product in the list carries:
 
 | Field | Meaning |
 |---|---|
 | `slug` | The product slug: what goes in `connections` and in `hint.withCredentialFetch` |
-| `name`, `summary`, `categories`, `partner.name` | What the product is, to judge whether it fits the app |
+| `name`, `summary`, `categories`, `built_by_name`, `partner.name` | What the product is, to judge whether it fits the app |
 | `api_credentials_configuration` | How the product's partner shares its API, or `null` when it has set nothing up |
+| `id`, `icon_url`, `built_by_url` | Listing metadata, not needed to choose a connection |
 
 `api_credentials_configuration`, when present:
 
@@ -41,23 +55,28 @@ Each product in the list carries:
 | `spec_url` | The partner's OpenAPI spec, or `null` |
 | `docs_url` | The partner's API documentation, or `null` |
 | `base_url` | The base endpoint of the partner's API, or `null` when the partner hasn't declared one. This is the address your app will call unless the partner set a different one for that practice |
-| `id`, `call_path`, `exchange_url`, `created_at`, `updated_at` | Not needed to choose a connection |
+| `id` | Not needed to choose a connection |
 
 ```json
 {
-  "slug": "acme-results-sync",
+  "id": "ppro-…",
+  "built_by_name": "Acme",
+  "built_by_url": "https://acmelabs.example",
+  "icon_url": null,
   "name": "Acme Labs",
+  "slug": "acme-results-sync",
+  "summary": "Results and orders for independent labs.",
   "api_credentials_configuration": {
     "id": "pbndacc-…",
     "spec_url": "https://api.acmelabs.example/openapi.json",
     "docs_url": "https://docs.acmelabs.example",
     "issuance_mode": "push",
-    "exchange_url": null,
-    "call_path": "direct",
-    "base_url": "https://api.acmelabs.example/v2",
-    "created_at": "…",
-    "updated_at": "…"
-  }
+    "base_url": "https://api.acmelabs.example/v2"
+  },
+  "categories": [
+    { "id": "pproc-…", "name": "Labs" }
+  ],
+  "partner": { "id": "ptr-…", "name": "Acme Labs" }
 }
 ```
 
@@ -161,7 +180,7 @@ An undeclared slug, a URL outside the base URL, or a URL `hint.fetch` refuses en
 | Calls per run | 10, shared with `hint.fetch` |
 | Request body | 256 KB |
 | Response body | 1 MB |
-| Connect / read | Connect up to 5 s. Read up to 5 s in a request run and on a `proxy` connection whatever the trigger; on a `direct` connection in a background run, up to the rest of the run. Neither goes past the run's own limit (10 s for a request run, 60 s for a background run); a call that misses a bound throws `hint.fetch: <host> timed out` |
+| Connect / read | Connect up to 5 s. Read up to 5 s in a request run, and up to the rest of the run in a background run. Neither goes past the run's own limit (10 s for a request run, 60 s for a background run); a call that misses a bound throws `hint.fetch: <host> timed out` |
 | `retry` | `true` or `{ attempts: n }`: up to 3 tries on 429, 502, 503, 504 and failed connections, honoring `Retry-After` up to 5 s |
 
 Host calls run concurrently: `Promise.all` over several calls overlaps them, and each one still counts toward the 10.
