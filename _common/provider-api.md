@@ -244,7 +244,7 @@ Notes are the short staff notes on a patient's page in Hint, such as "Prefers to
 GET    /api/provider/patients/{patient_id}/notes        → list, newest first
 GET    /api/provider/patients/{patient_id}/notes/{id}
 POST   /api/provider/patients/{patient_id}/notes        { "content": "..." }
-PATCH  /api/provider/patients/{patient_id}/notes/{id}   { "content": "...", "flagged": true }
+PATCH  /api/provider/patients/{patient_id}/notes/{id}   { "content": "..." }
 DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
 ```
 
@@ -261,12 +261,13 @@ DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
 ```
 
 - **The list holds everyone's notes**, not only yours: users and other partners add them too (Hint staff appear as `System Admin`). `created_by.type` is `user` or `partner`, and `created_by` can be `null`. To find your own, match `created_by.id` to your partner ID.
-- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `403`. Notes from any creator can be flagged or unflagged, but updating one whose `created_by` is `null` can return `422`.
-- **`flagged` is ignored on create.** Create the note, then `PATCH` it with `flagged: true`.
-- **The only filter is `flagged`** (`?flagged=true`), along with `limit` and `offset`. There is no `updated_at` filter, so page the whole list to sync.
+- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `403`.
+- **There is no `updated_at` filter.** The list pages with `limit` and `offset`, so page the whole list to sync.
 - **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
 - **Writes need a writable key.** A read-only key can list and show notes; creating, updating or deleting one returns `403`.
 - **On a Hint App, notes fall under the `patients` scope.** Their path starts with `/api/provider/patients`, so reading them needs `patients:read` and writing them needs `patients:write`, which allows every write to patients.
+
+Notes from any creator can also be flagged or unflagged with `PATCH` and `{ "flagged": true }`. Updating one whose `created_by` is `null` can return `422`. `flagged` is ignored on create, so create the note and then flag it. Filter the list with `?flagged=true`; it is the only filter.
 
 ## `patient_access` — which interactions the patient can see
 
