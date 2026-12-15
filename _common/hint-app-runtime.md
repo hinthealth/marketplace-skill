@@ -113,7 +113,7 @@ The default export receives `(request, ctx)` and may be async. Each run gets a f
 |---|---|
 | `request` | `{ trigger: 'request', method, path: '/<name>', query, headers: { 'content-type', accept }, body }`; `body` is parsed JSON when the page sent JSON, else text, else null |
 | `schedule` | `{ trigger: 'schedule', scheduledAt }` (ISO 8601). Runs once per tick **for every installation**. |
-| `webhook` | `{ trigger: 'webhook', method, path, query, headers, body, rawBody }` (`rawBodyBase64` instead when the body is not UTF-8). Every header the sender sent, lowercased, minus cookies. Hint checks no signature: verify it yourself over `rawBody`. |
+| `webhook` | `{ trigger: 'webhook', method, path, query, headers, body, rawBody }` (`rawBodyBase64` instead when the body is not UTF-8 — exactly one of the two is there). Every header the sender sent, lowercased, minus cookies. Hint checks no signature: verify it yourself with `hint.crypto`, as in [Verify a webhook signature](#verify-a-webhook-signature). |
 | `event` | `{ trigger: 'event', type, method: 'POST', headers, body }`: the body and headers a partner webhook endpoint gets for that event. Runs once per event. |
 | `enqueue` | `{ trigger: 'enqueue', payload }` |
 
@@ -144,18 +144,20 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 | `hint.api.list(path, params, { maxRows })` | both | Every row of a list endpoint, 100 per page, 1,000 rows unless asked, at most 10,000. Each page counts as one call. |
 | `hint.api(method, path, params, { installation: 'inst-…' })` | partner | Runs the call as that installation of this app. Required in partner scope (without it the call throws); refused in installation scope. Another app's installation answers 404, one not installed (removed, deactivated, pending, onboarding) 409. |
 | `hint.partnerApi(method, path, params)` + `.response` / `.list` | partner | Any public Partner API endpoint (`/api/partner/*`), as the user who opened the admin page; anything the public Partner API does not list is refused. |
-| `hint.fetch(url, { method, headers, body, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` (`body` is text; parse JSON yourself). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or the body is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB. Connecting waits up to 5 s; reading waits up to 5 s in a request run and up to the rest of the run in a background run; neither goes past the run's time limit. A host that misses either bound throws `hint.fetch: <host> timed out`; a call still going when the run's time runs out throws `hint.fetch: no time left in this invocation`. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
-| `fetch`, `Headers`, `Response` | both | A standard `fetch` over `hint.fetch`, so fetch-based libraries work under the same rules. No streaming, and bodies are UTF-8 text both ways: a `Uint8Array` request body is sent as text, and `arrayBuffer()` returns the text's bytes, so binary content (an image, a PDF) does not survive a round trip. |
-| `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL; the function's code never reads the credential. Throws when the practice has no usable connection. Full contract: [`partner-credentials.md`](./partner-credentials.md). |
+| `hint.fetch(url, { method, headers, body, bodyBase64, responseType, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` **or** `{ status, headers, bodyBase64 }` — exactly one of the two (see [Bodies that are not text](#bodies-that-are-not-text)). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or in `body` is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB, both counted in raw bytes. Connecting waits up to 5 s; reading waits up to 5 s in a request run and up to the rest of the run in a background run; neither goes past the run's time limit. A host that misses either bound throws `hint.fetch: <host> timed out`; a call still going when the run's time runs out throws `hint.fetch: no time left in this invocation`. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
+| `fetch`, `Headers`, `Response` | both | A standard `fetch` over `hint.fetch`, so fetch-based libraries work under the same rules. No streaming. Bytes survive both ways: a `Uint8Array` or `ArrayBuffer` request body is sent as those exact bytes, and `response.bytes()` / `response.arrayBuffer()` hand back the bytes that arrived, byte for byte (`text()` decodes them as UTF-8). |
+| `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL; the function's code never reads the credential. Throws when the practice has no usable connection. A connection whose `call_path` is `proxy` answers text only — hint-api, not the runner, makes that call, so `responseType` and `bodyBase64` do not apply to it. Full contract: [`partner-credentials.md`](./partner-credentials.md). |
+| `hint.crypto.hmac({ algorithm, key, keyEncoding, message, messageEncoding, outputEncoding })` | both | The HMAC of `message` under `key`, as a string. **Answers at once, not with a promise**, as `hint.now()` does. `algorithm`: `sha1`, `sha256` (default), `sha384`, `sha512`. `keyEncoding` and `messageEncoding` are separate and each default to `utf8`; the other values are `hex` and `base64`. `outputEncoding` is `hex` (default) or `base64`. Each input is at most 5 MB of decoded bytes. See [Verify a webhook signature](#verify-a-webhook-signature). |
+| `hint.crypto.timingSafeEqual(left, right)` | both | Whether two strings are equal, in a time that does not depend on where they first differ or on how long either one is. **Answers at once, not with a promise.** Use it, not `===`, to compare a digest with a header value. Both arguments must be strings (a number throws `hint.crypto.timingSafeEqual: the second value must be a string`); lengths may differ. |
 | `hint.config.get(name)` · `hint.config.names()` | both | A declared config value (null when unset); an undeclared name throws. |
 | `hint.functions.enqueue(name, payload, { key, delaySeconds })` | installation | Starts an `enqueue` function in the same installation, with no user. Resolves `{ id, deduplicated }`. `key` dedupes while a run with that key is still queued; `delaySeconds` up to 7 days; payload up to 64 KB; at most 5 enqueues deep. A refusal rejects with an `Error` whose `code` is `'not_found'` (the app has no `enqueue` function by that name) or `'invalid'` (`delaySeconds` not a whole number or over 7 days, payload over 64 KB, or over 5 enqueues deep), the same names as `HintDataError`'s. |
 | `hint.webhooks.url(name)` | installation | This installation's inbound URL for a `webhook` function (`https://api.hint.com/api/apps/webhooks/<token>`), to register with the vendor. |
 | `hint.log(level, message, data)` · `console.log/info/debug/warn/error` | both | The run's log: levels `debug`, `info`, `warn`, `error`; 200 lines or 32 KB, then truncated. Secret config values are scrubbed. |
 | `hint.now()` | both | The current time as a `Date`. |
-| `crypto.randomUUID()`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` | both | Standard. |
+| `crypto.randomUUID()`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` | both | Standard. `crypto.randomUUID()` is the spelling to write; the same call is reachable as `hint.crypto.randomUUID()` too. |
 | `Intl`, `Date`, `JSON`, `Math` and the rest of the JavaScript language | both | Standard. `Intl` knows time zones: format a practice's local time with `timeZone`. |
 
-**Not available:** `setTimeout`/`setInterval`/`queueMicrotask` (use `retry` on `hint.fetch`, or `hint.functions.enqueue` with `delaySeconds`), `URL` and `URLSearchParams` (build URLs as strings with `encodeURIComponent`), `structuredClone`, `XMLHttpRequest`, Node built-ins, `require`, `process.env`, `Buffer`, `WebAssembly`, `crypto.subtle`. Calling a `hint.*` method the run's scope lacks throws ("hint.data is not available here").
+**Not available:** `setTimeout`/`setInterval`/`queueMicrotask` (use `retry` on `hint.fetch`, or `hint.functions.enqueue` with `delaySeconds`), `URL` and `URLSearchParams` (build URLs as strings with `encodeURIComponent`), `structuredClone`, `XMLHttpRequest`, Node built-ins, `require`, `process.env`, `Buffer`, `WebAssembly`, `crypto.subtle` (signing and a safe comparison are on `hint.crypto` instead; there is no encryption, key import or hashing beyond HMAC). Calling a `hint.*` method the run's scope lacks throws ("hint.data is not available here").
 
 **A library that waits on a timer fails** with `ReferenceError: setTimeout is not defined`. pdf-lib does in `save()` once a document has more than 50 objects: call `pdfDoc.save({ objectsPerTick: Infinity })`, which never waits.
 
@@ -164,6 +166,62 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 `hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'rate_limited'` (429, the run is over its calls a minute), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null. `hint.functions.enqueue` counts against the same calls a minute, and past it rejects with an `Error` whose `code` is `'rate_limited'`. Hint does not retry a `rate_limited` call.
 
 Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `date`/`datetime` field values are ISO 8601 strings, not `Date`s. Wrap one in `new Date(…)` to compute with it.
+
+### Verify a webhook signature
+
+Hint checks no signature on an inbound webhook: it stores the delivery, answers the sender an empty `200`, and then runs the function. Check the signature yourself, over the body exactly as it arrived. `hint.crypto.hmac` and `hint.crypto.timingSafeEqual` answer **at once rather than with a promise**, as `hint.now()` does and unlike every `hint.*` call that reaches Hint or the network — so don't `await` them.
+
+```ts
+// functions/stripe_events.ts  —  trigger: { "type": "webhook", "scope": "installation" }
+// Manifest: "config": ["STRIPE_WEBHOOK_SECRET"], "models": ["stripe_event"]
+export default async function handler(request, ctx) {
+  // Stripe signs `<timestamp>.<raw body>` and sends `stripe-signature: t=<timestamp>,v1=<hex digest>`.
+  const header = request.headers['stripe-signature'] ?? '';
+  const parts = Object.fromEntries(header.split(',').map((pair) => pair.split('=')));
+  const expected = hint.crypto.hmac({
+    key: await hint.config.get('STRIPE_WEBHOOK_SECRET'),
+    message: `${parts.t}.${request.rawBody}`,
+  });
+
+  if (!hint.crypto.timingSafeEqual(expected, parts.v1 ?? '')) {
+    hint.log('warn', 'stripe: the signature did not match', { invocationId: ctx.invocationId });
+    return;
+  }
+  if (Math.abs(hint.now().getTime() / 1000 - Number(parts.t)) > 300) {
+    hint.log('warn', 'stripe: the signature is too old to accept', { invocationId: ctx.invocationId });
+    return;
+  }
+
+  await hint.data.stripe_event.create({ external_id: request.body.id, type: request.body.type });
+}
+```
+
+Compare with `hint.crypto.timingSafeEqual`, never `===`: `===` returns as soon as two strings differ, which leaks where they first differed. A webhook run's return value goes nowhere, so a delivery you reject stops at a log line, not at a status.
+
+**Name every encoding.** Each input is read as the encoding it names, and nothing is guessed. A vendor whose secret is hex or base64 must say so — `{ key: secret, keyEncoding: 'hex' }` signs the bytes those digits spell, while leaving `keyEncoding` out signs the digits' own text, and the two digests differ.
+
+- The input encodings are `utf8` (the default for both `keyEncoding` and `messageEncoding`), `hex` and `base64`. **`base64url` is not one of them**: convert it yourself (`-` → `+`, `_` → `/`, then pad to a multiple of 4) and pass it as `base64`. An unknown name throws `hint.crypto.hmac: keyEncoding must be one of utf8, hex, base64`.
+- An input that is not valid for the encoding it names is **refused, not truncated**: `hint.crypto.hmac: key is not valid hex`. That refusal matters. `Buffer.from('zz', 'hex')` returns an *empty* buffer, so a key that is not really hex would quietly be signed under no key at all, and the signature check would still look like it was working while accepting anything an attacker signed the same way. Hint throws instead of handing back that digest.
+- `algorithm` and `outputEncoding` are allow-lists too, not passthrough to the crypto library: `hint.crypto.hmac: algorithm must be one of sha1, sha256, sha384, sha512` and `hint.crypto.hmac: outputEncoding must be one of hex, base64`. `md5` is not available.
+- Each input is at most 5 MB of decoded bytes: `hint.crypto.hmac: message is over 5242880 bytes`.
+- When the delivery's body is not UTF-8, `request.rawBody` is absent and `request.rawBodyBase64` holds the same bytes. A vendor that signs the body's exact bytes takes it straight, with no decoding step of your own:
+
+  ```ts
+  const body = request.rawBody !== undefined
+    ? { message: request.rawBody }
+    : { message: request.rawBodyBase64, messageEncoding: 'base64' };
+  const expected = hint.crypto.hmac({ key: secret, ...body, outputEncoding: 'base64' });
+  ```
+
+### Bodies that are not text
+
+`hint.fetch` carries bytes in both directions, spelled as base64.
+
+- **The response carries `body` or `bodyBase64`, never both.** `body` is the text when the bytes that arrived are valid UTF-8; `bodyBase64` is there instead when they are not, or whenever the call passed `responseType: 'base64'`. `responseType` defaults to `'text'` and takes only `'text'` or `'base64'` — anything else throws `hint.fetch: responseType must be one of text, base64`. So either check which key is present, or ask for `'base64'` and always read `bodyBase64`.
+- **`bodyBase64` on the request sends exactly the bytes it spells.** A request carries `body` or `bodyBase64`, not both (`hint.fetch: a request carries body or bodyBase64, not both`), and a string that is not valid base64 throws `hint.fetch: bodyBase64 is not valid base64`. **`{{secret:NAME}}` is not substituted inside `bodyBase64`** — only in headers and in a text `body` — so a byte body cannot carry a secret; send it in a header.
+- **The caps count raw bytes**: 256 KB for the request body, 1 MB for the response, both measured on the bytes themselves, so base64 cannot carry more past them. The base64 string is about a third larger than those bytes, though, and it sits in the run's memory against the 128 MB budget alongside anything decoded from it — so a 1 MB download is well over 1 MB of memory by the time it is a `Uint8Array`.
+
+The standard `fetch` wrapper does the base64 itself: give it a `Uint8Array` or `ArrayBuffer` body and read the answer with `bytes()` or `arrayBuffer()`. `hint.withCredentialFetch` gets the same bytes on a `direct` connection; a `proxy` connection answers text only, because hint-api makes that call rather than the runner.
 
 ### Limits per run
 
@@ -177,6 +235,7 @@ Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `
 | `hint.partnerApi` | 100 calls | n/a |
 | `hint.data` + `hint.functions.enqueue` | 2,000 calls a minute | 2,000 calls a minute |
 | `hint.api` / `hint.partnerApi` / `hint.data` response | 5 MB | 5 MB |
+| `hint.crypto.hmac` `key` and `message`, decoded | 5 MB each | 5 MB each |
 | Request body from the page or a webhook | 256 KB | 64 KB payload (enqueue) |
 | Response | 1 MB | (ignored) |
 | Log | 200 lines / 32 KB | 200 lines / 32 KB |

@@ -115,6 +115,8 @@ hint.withCredentialFetch(productSlug, url, options) → { status, headers, body 
 
 `options` and the result are those of `hint.fetch`: `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`), `headers`, `body` (an object is sent as JSON text, so set `content-type`) and `retry`. `body` in the result is text; parse JSON yourself.
 
+A connection the partner has Hint broker (`call_path: proxy`) answers **text only**, because hint-api makes that call rather than the function runner: `bodyBase64` and `responseType` have no effect on it, and response bytes that are not UTF-8 come back with the invalid ones replaced. A function cannot read which kind of connection it has ([No discovery](#what-hint-restricts-and-why)), so write code that works over text and reach for bytes only with `hint.fetch` ([`hint-app-runtime.md`](./hint-app-runtime.md#bodies-that-are-not-text)).
+
 It works in every **installation-scope** function, whatever the trigger (`request`, `schedule`, `webhook`, `event`, `enqueue`). A **partner-scope** function has no practice, so it cannot use it.
 
 ```ts
