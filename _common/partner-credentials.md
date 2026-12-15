@@ -30,11 +30,11 @@ Every partner reads the same catalog: every publicly listed product, whoever bui
 | Answer | What it means | What to do |
 |---|---|---|
 | `200` with products | The catalog | Choose from it as below |
-| `200` with `[]` | A sandbox key, or nothing publicly listed fits | Build the app without a connection |
+| `200` with `[]` | Nothing publicly listed in that environment fits | Read the live catalog too, then build the app without a connection if nothing fits there either |
 | `404` | The partner account is pinned to an API version before `2026-04-08`, which has no catalog endpoint | Build the app without a connection, and write to devsupport@hint.com if connections matter to it |
 | `401` or `403` | Not a partner API key, or the key is revoked | Fix the key before reading anything into the answer |
 
-**A sandbox key normally returns `[]`.** A sandbox holds your own sandbox product and nothing else, and that product is unlisted, so there is no publicly listed product to return. Research connections with the live partner key, then build and test in the sandbox.
+**Sandbox and live are separate catalogs.** A sandbox key lists sandbox products; it does not mirror the live marketplace, and a partner with a live product has not necessarily published its sandbox counterpart. Read the catalog with the live partner key to know what a practice can actually connect to, then build and test against the sandbox.
 
 **When the catalog is empty or unreachable, do not ask the user for another vendor's API key.** Pasted keys are what practice credentials exist to remove: a key the user hands you is not a connection, it earns no `connections` entry, and `hint.withCredentialFetch` cannot use it. Say the catalog gave you nothing, build the app without the connection, and add one later when that partner starts pushing credentials. (A key to *your own* service is different - it belongs in secret config, as above.)
 
