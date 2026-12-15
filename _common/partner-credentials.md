@@ -41,8 +41,7 @@ Each product in the list carries:
 | `spec_url` | The partner's OpenAPI spec, or `null` |
 | `docs_url` | The partner's API documentation, or `null` |
 | `base_url` | The base endpoint of the partner's API, or `null` when the partner hasn't declared one. This is the address your app will call unless the partner set a different one for that practice |
-| `call_path` | `direct` or `proxy`: whether the runtime calls the partner's API itself, or Hint's API makes each call for it (see [What Hint restricts](#what-hint-restricts-and-why)). Your code is the same either way |
-| `id`, `exchange_url`, `created_at`, `updated_at` | Not needed to choose a connection |
+| `id`, `call_path`, `exchange_url`, `created_at`, `updated_at` | Not needed to choose a connection |
 
 ```json
 {
@@ -132,11 +131,11 @@ Return only what the page needs, as above, rather than the other partner's raw r
 
 The credential belongs to the practice and the other partner, not to your app. Hint attaches it outside your code, so your function never handles it and cannot send it anywhere but that partner's API.
 
-- **The function never holds the credential.** Hint adds it as `Authorization: Bearer <credential>` after the function hands over the request, replacing any `Authorization` header the function set. No `hint.*` call returns it. Hint scrubs it from the run's log and error message (`[FILTERED]`). When the partner's `call_path` is `proxy`, Hint's API makes the call itself and also masks the credential in the response it hands back; with `direct`, the response comes back as the partner sent it, so don't return or log a partner response that echoes request headers.
+- **The function never holds the credential.** Hint adds it as `Authorization: Bearer <credential>` after the function hands over the request, replacing any `Authorization` header the function set. No `hint.*` call returns it. Hint scrubs it from the run's log and error message (`[FILTERED]`). The partner's response comes back as the partner sent it, so don't return or log a partner response that echoes request headers.
 - **Bearer only.** Hint sends the credential as a bearer token and nothing else. A partner API that expects another scheme (an API-key header, basic auth, a signed request) cannot be called this way.
 - **Only the connection's base URL.** The URL must equal the base URL the partner pushed, or start with it followed by `/`. The comparison is on the text, so use the base URL's scheme, host and path exactly as the partner gives it: with a base URL of `https://api.acmelabs.example/v1`, `https://api.acmelabs.example/v1/results` is allowed and `https://api.acmelabs.example/v2/results` is refused.
 - **`hint.fetch`'s rules still apply.** HTTPS on port 443 only, the host must resolve to a public address, and redirects are returned to the function rather than followed. A redirect to another host cannot be followed with the credential.
-- **Looked up for every run.** Hint reads the practice's connections when a run starts (for a `proxy` connection, on every call). A credential the partner rotates is used from the next run. One the partner revokes, or an uninstall of the partner's product, stops the calls of every run that starts afterwards.
+- **Looked up for every run.** Hint reads the practice's connections when a run starts. A credential the partner rotates is used from the next run. One the partner revokes, or an uninstall of the partner's product, stops the calls of every run that starts afterwards.
 - **No discovery.** A function cannot list the practice's connections or read a connection's base URL. Call it and handle the "no usable connection" error.
 
 ## Errors
