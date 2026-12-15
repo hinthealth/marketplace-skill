@@ -25,9 +25,14 @@ account: { past_due_in_cents }
 practitioner: { id, name, ... }  // ← attribution lives HERE, nested
 location: { id, name, address_state, ... }
 memberships: [ { ... } ]   // see Membership below
-sponsorships: [ { ... } ]  // B2B/company-sponsored coverage
+sponsorships: [            // B2B/company-sponsored coverage
+  { id, type, external_id, is_subscriber, family: { id }, company: { id, name },
+    eligible_to_enroll, eligibility_start_date, eligibility_end_date }
+]
 provider_web_link          // ← canonical Hint chart URL — use for deep-links from your app
 ```
+
+**Sponsorship eligibility is computed.** `eligible_to_enroll` is the check enrollment runs: false from `eligibility_end_date` on, while the family is denied or awaiting approval, and while the employer is inactive. A future `eligibility_start_date` leaves it true. The two dates are the person's own dates narrowed by the family's (the later start, the earlier end), and the end date is the first day the person is not eligible. "Today" is Pacific time, so `eligible_to_enroll` can flip at midnight Pacific with no write and no webhook. The same three fields are on `GET /provider/companies/:id/sponsorships` and its show endpoint, and on the `sponsorship.*` webhook ([`api-conventions.md` § Webhook event subscriptions](./api-conventions.md#webhook-event-subscriptions)).
 
 **Practitioner attribution is nested.** To attribute a metric (MRR, visit count, etc.) to a provider, join via `patient.practitioner.id` — there is no flat `practitioner_id` column on patient and no `practitioner` field on memberships at all. For MRR-per-provider you go membership → owner (patient) → practitioner.
 
