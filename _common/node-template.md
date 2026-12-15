@@ -667,3 +667,5 @@ Why: the `access_token` for `/api/provider/*` is the **practice access token** f
 When the proxy returns **`503 "Practice has not completed headless connect yet"`**, it means the session row exists but the access_token hasn't landed yet — the connect callback is still in flight. Retry once after a couple of seconds.
 
 For server-to-server calls (background jobs, webhook handlers) that don't have a practice session, use `hintApi(method, path, body)` (server-side helper, partner-wide `HINT_API_KEY`) instead. The proxy is for in-browser code that's acting on behalf of the currently-loaded practice.
+
+**`hintApi` only reaches `/api/partner/*`.** The partner-wide `HINT_API_KEY` it sends cannot call `/api/provider/*` — those return `428 Precondition Required` ("This action requires a Practice"), because every provider call has to be scoped to one practice ([`provider-api.md`](./provider-api.md)). A background job that needs provider data loads that practice's stored access token and sends it as the bearer itself; it does not go through `hintApi`.

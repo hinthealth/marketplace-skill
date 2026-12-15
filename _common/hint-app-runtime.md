@@ -257,7 +257,7 @@ A Hint App can give the partner's own staff a page that works across every insta
 
 ## Deploy
 
-Uploading requires `custom_apps_enabled: true` on the partner: Hint support turns on Hint Apps per partner.
+Uploading requires custom apps to be enabled on the partner: Hint support turns on Hint Apps per partner. This is a server-side check — don't try to confirm it first, since `GET /api/partner/partner` may not report it. Upload, and if it's off the response says "Custom apps are not enabled for this partner".
 
 ```bash
 zip -r /tmp/hint-app.zip . -x 'web/node_modules/*' 'web/dist/*'

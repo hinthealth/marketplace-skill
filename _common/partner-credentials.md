@@ -71,7 +71,7 @@ Each product in the list carries:
     "spec_url": "https://api.acmelabs.example/openapi.json",
     "docs_url": "https://docs.acmelabs.example",
     "issuance_mode": "push",
-    "base_url": "https://api.acmelabs.example/v2"
+    "base_url": "https://api.acmelabs.example/v1"
   },
   "categories": [
     { "id": "pproc-…", "name": "Labs" }
@@ -84,7 +84,7 @@ To recommend connections:
 
 1. Keep the products whose `api_credentials_configuration.issuance_mode` is `push`, leaving out your own partner's products.
 2. Keep the ones whose `name`, `summary` and `categories` relate to what the app does. A lab viewer could pull results from a lab product, and a billing dashboard could pull payments from a payments product.
-3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). To know which API you are reading, take `base_url` when the partner has declared one and the spec's `servers` entry otherwise. Still don't hardcode it: the credential your app fetches carries the address to call, which is this value unless the partner set a different one for that practice.
+3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). To know which API you are reading, take `base_url` when the partner has declared one and the spec's `servers` entry otherwise. Write that base URL down: your function builds every URL from it, because a function cannot read a connection's base URL at run time (see [What Hint restricts](#what-hint-restricts-and-why)). If the partner pushed a given practice a different base URL, the call is refused with `… is not under the <slug> connection's URL` — treat that as a sign to confirm the base URL with that partner, not as a bug in your app.
 4. Suggest the connections to the user: name the product and the data or action it adds, and point out that the app only gets it in practices that have installed that product. Add a connection only when the user agrees.
 
 When no product pushes credentials, or none fits, say so and move on: the app works without connections. A product whose configuration is not `push` may still publish `spec_url` or `docs_url`, but practices get no credential for it, so it cannot be a connection.
@@ -120,12 +120,14 @@ It works in every **installation-scope** function, whatever the trigger (`reques
 ```ts
 // functions/lab_results.ts
 const SLUG = 'acme-results-sync';
-const BASE = 'https://api.acmelabs.example';
+// The connection's base_url from the marketplace catalog. A function cannot read it at run time,
+// so it lives here; a call outside it is refused.
+const BASE = 'https://api.acmelabs.example/v1';
 
 export default async function handler(request, ctx) {
   let answer;
   try {
-    answer = await hint.withCredentialFetch(SLUG, `${BASE}/v1/results?patient=${encodeURIComponent(request.query.external_id)}`, {
+    answer = await hint.withCredentialFetch(SLUG, `${BASE}/results?patient=${encodeURIComponent(request.query.external_id)}`, {
       headers: { accept: 'application/json' },
       retry: true,
     });

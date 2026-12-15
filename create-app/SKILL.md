@@ -22,7 +22,6 @@ If the user's phrase was the managed one, they came in from the **App** tab in t
 
 - The sandbox partner + practice + API key are already provisioned for them; **skip the "Setting Up a Sandbox Partner" section below entirely**.
 - They copy the sandbox API key from the practice App tab (not the Partner Portal). If they don't have one yet, point them at `/admin/developers/app` in their practice account.
-- The "Update product type in Partner Portal" troubleshooting in Step 1 doesn't apply — practice users don't have Partner Portal access. If `product.type` isn't `app`, point them at [devsupport@hint.com](mailto:devsupport@hint.com) instead.
 
 Then proceed with questions 1 + 2 below and skip straight to Step 1.
 
@@ -70,16 +69,17 @@ curl -s "$HINT_API_URL/api/partner/partner" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-From the response, extract whichever of these are present (fresh sandbox partners may not have all of them populated):
+This endpoint returns a small public profile, so most of these fields may be absent. **A missing field means "not published here", never "false" or "not set"** — read whichever are present and move on without asking the user about the rest:
 - `name` — partner name (often empty on a brand-new sandbox; the partner can set it later via `PATCH /partner/partner`)
-- `slug` — URL-safe identifier; may be absent on fresh sandboxes
-- `custom_apps_enabled` — whether Hint has enabled custom apps (Hint Apps) for this partner
+- `slug` — URL-safe identifier; usually absent. Nothing in this skill needs it, so don't chase it or block on it.
+- `custom_apps_enabled` — whether Hint has enabled custom apps (Hint Apps) for this partner. Usually absent.
 
-**A Hint App requires `custom_apps_enabled: true`.** Hint support turns it on per partner; the partner can't, and on a practice-initiated start the practice can't either. While it's off, every Hint App upload is rejected with "Custom apps are not enabled for this partner". Check it now, before generating any code:
+**A Hint App requires custom apps to be enabled for the partner.** Hint support turns it on; the partner can't, and on a practice-initiated start the practice can't either. While it's off, every Hint App upload is rejected with "Custom apps are not enabled for this partner". Branch on what the response actually contains:
 
-- **`true`** → continue.
-- **`false` or missing, and the user picked Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
-- **`false` or missing, and the user picked Hint App (or came in on a practice-initiated start)** → stop here and don't build the app. Tell the user that Hint Apps aren't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. On a practice-initiated start there's no other path, so end the session once they have the next step. When support confirms, re-run this GET to see `custom_apps_enabled: true` before continuing.
+- **`custom_apps_enabled` is absent** → continue, whichever mode the user picked. Absent is unknown, not disabled — most partners with custom apps on will see no flag here. If they are in fact off, the revision upload in Step H5 says so plainly; handle it then (see [Troubleshooting](#troubleshooting)). Don't warn the user, don't draft a support email, and don't stop.
+- **`custom_apps_enabled: true`** → continue.
+- **`custom_apps_enabled: false`, and the user picked Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
+- **`custom_apps_enabled: false`, and the user picked Hint App (or came in on a practice-initiated start)** → stop here and don't build the app. Tell the user that Hint Apps aren't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. On a practice-initiated start there's no other path, so end the session once they have the next step. Once support confirms it's on, continue — don't wait for this GET to report `true`.
 
 Then look up the partner's product — every app endpoint is scoped to a `product`, so you need its id before doing anything else:
 
@@ -107,7 +107,7 @@ curl -s -X POST "$HINT_API_URL/api/partner/products" \
 # (or "backend": "pbnd-..." to reuse a specific existing backend).
 ```
 
-Save the returned `id` as `$PRODUCT_ID`. The `slug` and `type` are only settable here at creation — they can't be changed via API afterward.
+Save the returned `id` as `$PRODUCT_ID`. The `slug` and `type` are only settable here at creation. Afterwards nothing the partner has changes them — not the API, not the Partner Portal — only Hint support does.
 
 From the product row, also check `type` — should be `app` for marketplace apps. If the field is missing or not `app`, treat that as "not yet configured": ask the partner to confirm with Hint support that their product has been set up as an app-type, then continue. Don't hard-fail; an absent/wrong type is a setup-state quirk, not an immediate error.
 
@@ -156,7 +156,14 @@ If the functions need outside credentials, store them as secret config now: `POS
 Build the package layout in a temp directory:
 
 1. `hint.app.json` with `schemaVersion: 1`, the surfaces the user picked (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, the slug of each connection from Step H3 in `connections`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
-2. `web/package.json` with a `build` script that writes `web/dist/` (a plain copy step is enough for a no-framework page). Put all page code in `.js` files: the page's security policy blocks inline scripts. Load `https://api.hint.com/hint-sdk.js`, call `HintSDK.init`, read where the page is from `GET /api/apps/session`, and call the app's functions with `HintSDK.functions.call`. Apply [`_common/brand-styles.md`](../_common/brand-styles.md) and [`_common/ui-components.md`](../_common/ui-components.md) — tokens, shape, type and the component rules — plus the responsive and empty-state patterns, as for any surface.
+
+   Also list every origin **the page's own browser** loads from in `browserSources` ([shape](../_common/hint-app-runtime.md#package-layout)) — anything left out is blocked silently at render time, not at build time. **The brand font needs two entries: `https://fonts.googleapis.com` under `style` and `https://fonts.gstatic.com` under `font`.** Without both, the Wix Madefor Text `<link>` from [`_common/brand-styles.md`](../_common/brand-styles.md#font) is refused and the surface renders in a system font that looks nothing like Hint — with no error the user will notice.
+
+   ```json
+   "browserSources": { "style": ["https://fonts.googleapis.com"], "font": ["https://fonts.gstatic.com"] }
+   ```
+
+2. `web/package.json` with a `build` script that writes `web/dist/` (a plain copy step is enough for a no-framework page). Put all page code in `.js` files: the page's security policy blocks inline scripts. Load `https://api.hint.com/hint-sdk.js`, call `HintSDK.init`, read where the page is from `GET /api/apps/session`, and call the app's functions with `HintSDK.functions.call`. Apply [`_common/brand-styles.md`](../_common/brand-styles.md) and [`_common/ui-components.md`](../_common/ui-components.md) — tokens, shape, type and the component rules — plus the responsive and empty-state patterns, as for any surface. The brand font's `<link>` only loads if both font origins are in `browserSources` (step 1 above); add them in the same pass as the `<link>`.
 3. One file per function under `functions/`, each with a default export `(request, ctx) => …`. Do outside calls, writes to the Hint API and anything that needs a secret in functions, not on the page. Use `hint.data` for the app's records, `hint.api` for Hint data, `hint.fetch` for declared hosts. No npm packages and no Node built-ins: write small helpers by hand, or commit pure-JS library source under `vendor/`.
 
 Before writing Hint API calls, read [`_common/provider-api-fields.md`](../_common/provider-api-fields.md) for the response-shape gotchas; they apply to `hint.api` exactly as to any other client.
@@ -322,7 +329,7 @@ An app can have one surface of each type at most (`core_page`, `clinical_interac
 
 > **Browser capabilities (`browser_allow_list`).** If any surface needs a gated browser capability — the device camera via `navigator.mediaDevices.getUserMedia` (live photo capture, barcode scanning, video), microphone, or geolocation — set `browser_allow_list` on the **app** (not the surface): `PATCH $HINT_API_URL/api/partner/products/$PRODUCT_ID/app` with `{"app": {"browser_allow_list": ["camera", "microphone"]}}`. Supported values: `camera`, `microphone`, `geolocation`; defaults to `[]`. Practices/partners can also toggle these in the portal under App Settings → Edit App → "Browser Capabilities". Hint renders every embed iframe for the app with a matching Permissions Policy `allow` attribute, which browsers require before the capability can even prompt inside a cross-origin iframe. The end user still sees the browser's normal permission prompt — the list delegates the capability, it does not grant it. The `allow` attribute is rendered at embed time, so changes only apply to newly opened surfaces — reload any already-open surface after changing the list. Without it, getUserMedia is rejected immediately (`NotAllowedError`) with no prompt. The handshake payload echoes the current `browser_allow_list` — preflight against it before calling getUserMedia so you can tell "not delegated by Hint" (fix: App Settings toggle) apart from "user denied the prompt" (fix: browser site settings); both throw the same `NotAllowedError`. Current iOS honors the delegation (verified in iOS Safari); older iOS versions may block getUserMedia in cross-origin iframes, so a `<input type="file" accept="image/*" capture="environment">` fallback is still worth shipping.
 
-> **`core_page` sidebar icon — DO NOT reuse the listing icon.** The listing icon (`product.icon`, set in Step 6) is a filled brand mark for the marketplace tile. The sidebar icon is an outlined Material-Symbols-style glyph that lives next to Patients / Employers / Reports / Admin in the practice's left nav and adapts to Hint's hover / selected states. Two distinct assets — reusing the listing icon produces a saturated brand-color block that fights every other nav item. Always PATCH a Material Symbols Outlined glyph at weight 400 (fetched from `raw.githubusercontent.com/google/material-design-icons`) with `height` / `width` / `fill` attributes stripped — see the curl above for the one-liner. Full picker + cleanup rule + verification steps in [`_common/sidebar-icons.md`](../_common/sidebar-icons.md). The full asset guideline is documented at <https://developers.hint.com/docs/partner-asset-guidelines> (bullet 1 = listing, bullet 3 = sidebar). The `core_page_icon_label` shows as a tooltip on desktop and visible text on mobile sidebars — keep it ≤14 chars.
+> **`core_page` sidebar icon — DO NOT reuse the listing icon.** The listing icon (`product.icon`, set in Step 6) is a filled brand mark for the marketplace tile. The sidebar icon is an outlined Material-Symbols-style glyph that lives next to Patients / Employers / Reports / Admin in the practice's left nav and adapts to Hint's hover / selected states. Two distinct assets — reusing the listing icon produces a saturated brand-color block that fights every other nav item. Always PATCH a Material Symbols **Outlined** glyph at weight 400 (fetched from `raw.githubusercontent.com/google/material-design-icons`) with `height` / `width` / `fill` attributes stripped — see the curl above for the one-liner. Outlined is specific to this sidebar glyph; icons drawn inside the app's own UI use Material Symbols Rounded ([`_common/brand-styles.md`](../_common/brand-styles.md#icons)). Full picker + cleanup rule + verification steps in [`_common/sidebar-icons.md`](../_common/sidebar-icons.md). The full asset guideline is documented at <https://developers.hint.com/docs/partner-asset-guidelines> (bullet 1 = listing, bullet 3 = sidebar). The `core_page_icon_label` shows as a tooltip on desktop and visible text on mobile sidebars — keep it ≤14 chars.
 
 ## Step 6: Configure the Marketplace Listing
 
@@ -349,7 +356,7 @@ These 5 fields cover the listing card. **Overview, Highlights, Testimonials, Cat
 
 Beyond the listing, the same `PATCH /api/partner/products/$PRODUCT_ID` accepts `default_charge_category_type` — the **default charge category** applied to the product's patient charges when a charge doesn't specify its own. It must be one of the default charge category types (`memberships`, `labs`, `medications`, `vitamins_and_supplements`, `vaccines`, `imaging`, `supplies_and_dme`, `retail_items`, `office_visits`, `procedures`, `fees`); send an empty value to clear it (charges then fall back to Unassigned). A charge can still override it per charge with its own `category` (by `id` or `type`).
 
-The `slug` and `type` fields are set when the product is first created and **are not editable via API** afterwards — if the user wants to rename the URL slug or change product type after creation, they have to email [devsupport@hint.com](mailto:devsupport@hint.com).
+The `slug` and `type` fields are set when the product is first created and **are not editable afterwards — not via the API, and not in the Partner Portal** — if the user wants to rename the URL slug or change product type after creation, they have to email [devsupport@hint.com](mailto:devsupport@hint.com).
 
 ### Product status lifecycle
 
@@ -432,8 +439,8 @@ Response shape: `{ "url": "https://...", "expires_at": "<iso8601>" }`. Request a
 ## Troubleshooting
 
 - **(Self-hosted) `$APP_URL` returns the wrong content / 404 on /hint/handshake** — The partner's app isn't actually serving the marketplace routes at the URL they gave. Have them double-check their deployment, then re-run the smoke-test curls from Self-Hosted Step 4.
-- **"Custom apps are not enabled for this partner"** — Hint Apps aren't enabled for the partner (`custom_apps_enabled: false`). Only Hint support can turn it on: email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner's `ptr-...` id. Retrying or creating a new API key won't help.
-- **"Product type must be app"** — The partner's product type must be `app`. Update it in the Partner Portal.
+- **"Custom apps are not enabled for this partner"** — Hint Apps aren't enabled for the partner. This error is the authoritative signal, and it is the first place you can learn it: `GET /api/partner/partner` may not carry `custom_apps_enabled` at all. Only Hint support can turn it on: email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner's `ptr-...` id. Retrying or creating a new API key won't help.
+- **"Product type must be app"** — The partner's product type must be `app`. Neither the partner nor the practice can change it: `type` is create-only on the API and the Partner Portal renders no control for it. Email [devsupport@hint.com](mailto:devsupport@hint.com) with the `ppro-...` id to have it set.
 - **403 on Partner API write endpoints** — Sandbox keys (`sbx-` prefix) can fully manage the marketplace plumbing (revisions, models, surfaces, app + partner settings) but **cannot create or modify business records** (e.g. `POST /api/partner/charges`, `POST /api/partner/practice_charges`). Those endpoints require a production-approved partner — contact [devsupport@hint.com](mailto:devsupport@hint.com) for promotion. If a sandbox key is hitting 403 on a non-business endpoint, the API key may not have the right permissions; double-check it's the partner's own key, not an integration key.
 - **428 "This action requires a Practice" on `/api/provider/*`** — You called a Provider endpoint with the partner-wide `HINT_API_KEY` instead of a practice-scoped access token. Provider endpoints can only be called on behalf of a specific practice — use the practice access token from `POST /api/partner/installations/connect` (`api_keys[0].token`, persisted during `/hint/connect/:code`). See [`_common/provider-api.md`](../_common/provider-api.md).
 - **Handshake fails with 401** — Most common cause: `HINT_WEBHOOK_SECRET` on the partner's deployment doesn't match the backend's current **Webhooks Signature Key** in the Partner Portal (visible under Webhook Settings). If the partner ever rotated that key, the env var is now stale — have them set the current value on their deployment. The template's verifier logs the last 4 chars of the env var on mismatch — compare against the portal's current key.
