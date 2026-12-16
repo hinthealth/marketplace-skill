@@ -100,7 +100,12 @@ curl -X POST "$HINT_API_URL/api/partner/webhook_endpoints" \
   -d '{"webhook_url": "https://yourapp.example.com/hint/events"}'
 ```
 
-There is **no per-endpoint event filter today** — a registered endpoint receives every event the partner's integrations emit. The endpoint should ignore event types it doesn't care about.
+**Configure subscriptions on the backend.** In sandbox, select all available event types to see what Hint sends. Before going live, subscribe only to the event types your app uses. If unwanted events arrive, remove them from your backend's subscriptions. The selection applies to all of that backend's webhook endpoints.
+
+- **Partner Portal:** Open **Webhooks → Settings**, select your backend if you have more than one, and open **Listened Events**. Select **All** in sandbox. In production, select **None** to clear listed events, select the events your app uses, and click **Save**.
+- **API:** With your partner API key, call [Update Partner Backend](https://developers.hint.com/reference/backendupdatebackend) (`PATCH /api/partner/backends/{id}`) with the complete `listened_events` list to keep, for example `{"listened_events":["patient.created","membership.updated"]}`. This replaces the current list. Replace `*` or a resource wildcard such as `patient.*` with individual event types to stop receiving an event covered by the wildcard.
+
+See [Configure webhook subscriptions](https://developers.hint.com/reference/webhooks#configure-webhook-subscriptions).
 
 **Discover which event types fire:**
 
@@ -109,7 +114,9 @@ curl "$HINT_API_URL/api/partner/webhook_events" \
   -H "Authorization: Bearer $HINT_API_KEY"
 ```
 
-Returns a flat array of `resource.action` strings (e.g. `["company.created", "customer_invoice.paid", "patient.inactive", ...]`) scoped to the partner's pinned API version, and it matches what delivery will actually send, except `practice.destroyed` (see below). Use this list to know what event types your handler may see. New `resource.action` pairs may be added without an API version bump — acknowledge an unknown type with a 2xx and ignore it, since any other status is a failed delivery that Hint retries. Retiring a pair does take a version bump: `integration.activated` and `integration.deactivated` were retired in `2026-07-01`, so handle `installation.activated` / `installation.deactivated` instead — one per practice install rather than one for the whole integration.
+Returns a flat array of `resource.action` strings available for the partner's pinned API version. The backend's subscriptions determine which event types its endpoints receive. New event types can be added without a new API version. The registry also includes `practice.destroyed`, which is never sent (see below).
+
+Starting with `2026-07-01`, use `installation.activated` and `installation.deactivated` for each practice install. Earlier versions use `integration.activated` and `integration.deactivated` for the shared integration.
 
 **Payload shape** delivered to `webhook_url`:
 
