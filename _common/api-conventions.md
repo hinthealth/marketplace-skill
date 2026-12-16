@@ -137,7 +137,7 @@ For these types, `object` matches the response named here:
 
 Some member changes arrive only as `membership.*`: enrollment through online signup or an employer, a member added through the patient portal's add-member form, members of a membership synced through a network, and any change to a member's status, rate or end date that comes only from its membership changing, such as cancelling or restarting the whole membership, a plan change that remaps special rates, or a scheduled plan change taking effect. Re-read the members on a `membership.*` event when the app needs every change. A membership bought at patient portal checkout does send `membership_member.created`.
 
-A sponsorship's `eligible_to_enroll` can flip at midnight Pacific with no event, when a stored eligibility end date arrives ([`provider-api-fields.md` § Patient](./provider-api-fields.md#patient--get-providerpatients)).
+A sponsorship's `eligible_to_enroll` can flip at midnight Pacific with no event, when a stored eligibility end date arrives ([`provider-api-fields.md` § Sponsorship](./provider-api-fields.md#sponsorship--get-providercompaniescompany_idsponsorships)).
 
 **More changes that send an existing type:**
 
