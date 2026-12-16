@@ -84,14 +84,14 @@ To recommend connections:
 
 1. Keep the products whose `api_credentials_configuration.issuance_mode` is `push`, leaving out your own partner's products.
 2. Keep the ones whose `name`, `summary` and `categories` relate to what the app does. A lab viewer could pull results from a lab product, and a billing dashboard could pull payments from a payments product.
-3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). To know which API you are reading, take `base_url` when the partner has declared one and the spec's `servers` entry otherwise. Write that base URL down: your function builds every URL from it, because a function cannot read a connection's base URL at run time (see [What Hint restricts](#what-hint-restricts-and-why)). If the partner pushed a given practice a different base URL, the call is refused with `… is not under the <slug> connection's URL` — treat that as a sign to confirm the base URL with that partner, not as a bug in your app.
+3. For each one left, read `spec_url` (or `docs_url` when there is no spec). Find the operations the app would call and the paths they sit at — those paths are what the function passes to `hint.withCredentialFetch`. Check that the API takes a bearer token, because `hint.withCredentialFetch` can't send any other scheme (see [What Hint restricts](#what-hint-restricts-and-why)). `base_url` is how you tell which API you are reading while you design: take it when the partner has declared one and the spec's `servers` entry otherwise. It is not a value the app carries, because each practice's credential may name its own base URL and Hint resolves the function's paths against that one.
 4. Suggest the connections to the user: name the product and the data or action it adds, and point out that the app only gets it in practices that have installed that product. Add a connection only when the user agrees.
 
 When no product pushes credentials, or none fits, say so and move on: the app works without connections. A product whose configuration is not `push` may still publish `spec_url` or `docs_url`, but practices get no credential for it, so it cannot be a connection.
 
 ## Declare the connection
 
-List the other product's slug under `connections` in `hint.app.json`. Get the slug from the marketplace list above, and the API paths you will call from the partner's spec or docs. Confirm the base URL with that partner.
+List the other product's slug under `connections` in `hint.app.json`. Get the slug from the marketplace list above, and the API paths you will call from the partner's spec or docs.
 
 ```json
 {
@@ -110,8 +110,13 @@ List the other product's slug under `connections` in `hint.app.json`. Get the sl
 ## Call it
 
 ```
-hint.withCredentialFetch(productSlug, url, options) → { status, headers, body }
+hint.withCredentialFetch(productSlug, pathOrUrl, options) → { status, headers, body }
+hint.withCredentialFetch.baseUrl(productSlug) → Promise<string>
 ```
+
+The second argument is a **path**, taken as relative to that connection's base URL in the practice the run is in, or a complete URL. Prefer a path. The base URL is the practice's own — the partner may push a different one to each practice — so a path is what makes one function body work in every practice that has the connection. The path is joined onto the base URL literally rather than resolved as a URL reference, so a leading `/` cannot replace the base URL's own path: with a base URL of `https://api.acmelabs.example/v1`, both `results?patient=1` and `/results?patient=1` call `https://api.acmelabs.example/v1/results?patient=1`. A complete URL is checked against the base URL as described in [What Hint restricts](#what-hint-restricts-and-why).
+
+`hint.withCredentialFetch.baseUrl(productSlug)` answers where this practice's calls on that connection go. Reach for it when the function builds URLs itself, or reports back where it called; a function that only calls paths never needs it. It answers from what the run already holds, so it sends no request of its own and does not count toward the run's outbound calls.
 
 `options` and the result are those of `hint.fetch`: `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`), `headers`, `body` (an object is sent as JSON text, so set `content-type`) and `retry`. `body` in the result is text; parse JSON yourself.
 
@@ -122,14 +127,11 @@ It works in every **installation-scope** function, whatever the trigger (`reques
 ```ts
 // functions/lab_results.ts
 const SLUG = 'acme-results-sync';
-// The connection's base_url from the marketplace catalog. A function cannot read it at run time,
-// so it lives here; a call outside it is refused.
-const BASE = 'https://api.acmelabs.example/v1';
 
 export default async function handler(request, ctx) {
   let answer;
   try {
-    answer = await hint.withCredentialFetch(SLUG, `${BASE}/results?patient=${encodeURIComponent(request.query.external_id)}`, {
+    answer = await hint.withCredentialFetch(SLUG, `/results?patient=${encodeURIComponent(request.query.external_id)}`, {
       headers: { accept: 'application/json' },
       retry: true,
     });
@@ -156,10 +158,10 @@ The credential belongs to the practice and the other partner, not to your app. H
 
 - **The function never holds the credential.** Hint adds it as `Authorization: Bearer <credential>` after the function hands over the request, replacing any `Authorization` header the function set. No `hint.*` call returns it. Hint scrubs it from the run's log and error message (`[FILTERED]`). The partner's response comes back as the partner sent it, so don't return or log a partner response that echoes request headers.
 - **Bearer only.** Hint sends the credential as a bearer token and nothing else. A partner API that expects another scheme (an API-key header, basic auth, a signed request) cannot be called this way.
-- **Only the connection's base URL.** The URL must equal the base URL the partner pushed, or start with it followed by `/`. The comparison is on the text, so use the base URL's scheme, host and path exactly as the partner gives it: with a base URL of `https://api.acmelabs.example/v1`, `https://api.acmelabs.example/v1/results` is allowed and `https://api.acmelabs.example/v2/results` is refused.
+- **Only the connection's base URL.** A path is joined onto the base URL the partner pushed for this practice, so it lands under the connection by construction and can never leave it. A complete URL must equal that base URL, or start with it followed by `/`. The comparison is on the text, so a complete URL has to carry the base URL's scheme, host and path exactly as the partner gives them: against a base URL of `https://api.acmelabs.example/v1`, `https://api.acmelabs.example/v1/results` is allowed and `https://api.acmelabs.example/v2/results` is refused.
 - **`hint.fetch`'s rules still apply.** HTTPS on port 443 only, the host must resolve to a public address, and redirects are returned to the function rather than followed. A redirect to another host cannot be followed with the credential.
 - **Looked up for every run.** Hint reads the practice's connections when a run starts. A credential the partner rotates is used from the next run. One the partner revokes, or an uninstall of the partner's product, stops the calls of every run that starts afterwards.
-- **No discovery.** A function cannot list the practice's connections or read a connection's base URL. Call it and handle the "no usable connection" error.
+- **No discovery.** There is nothing to list or enumerate. A function names a slug its own manifest declares, and a slug it did not declare is refused before the practice's connections are consulted, so the refusal says only that the manifest does not name it. Call the connection, or read its base URL, and handle the "no usable connection" error.
 
 ## Errors
 
@@ -167,9 +169,9 @@ A refused call throws an `Error` whose message is all the function gets. A respo
 
 | Message | Cause | What to do |
 |---|---|---|
-| `hint.withCredentialFetch: the practice has no usable <slug> connection` | The practice has no active installation of that product, or the partner never pushed a credential (or one without a base URL), or revoked it | An expected state, not a bug: catch it and tell the user to connect that partner. Uncaught, the run ends `error`, and a background run is retried (5 attempts in all), each failing the same way until the practice connects |
-| `hint.withCredentialFetch: the app does not declare the <slug> connection` | The slug is not in the live revision's `connections` | Add it and upload a new revision |
-| `hint.withCredentialFetch: <url> is not under the <slug> connection's URL` | The URL is outside the partner's base URL | Fix the URL; check the base URL with the partner |
+| `hint.withCredentialFetch: the practice has no usable <slug> connection` | From a call or from `.baseUrl`: the practice has no active installation of that product, or the partner never pushed a credential (or one without a base URL), or revoked it | An expected state, not a bug: catch it and tell the user to connect that partner. Uncaught, the run ends `error`, and a background run is retried (5 attempts in all), each failing the same way until the practice connects |
+| `hint.withCredentialFetch: the app does not declare the <slug> connection` | From a call or from `.baseUrl`: the slug is not in the live revision's `connections` | Add it and upload a new revision |
+| `hint.withCredentialFetch: <url> is not under the <slug> connection's URL` | A complete URL outside the base URL this practice's credential carries | Pass the path instead and let Hint resolve it against that practice's base URL |
 | `hint.withCredentialFetch is not available here` | Called from a partner-scope function | Call it from an installation-scope function |
 | `hint.withCredentialFetch: over 10 calls in one invocation` · `… no time left in this invocation` · `hint.fetch: no time left in this invocation` | The run's outbound cap ran out, or its time ran out before or during the call | See [Limits](#limits) |
 | `hint.fetch only calls https URLs on the default port` · `hint.fetch: <host> resolves to a private address` · `hint.fetch: <host> timed out` · `hint.fetch: could not connect to <host>` · `hint.fetch: response body is over … bytes` | The request itself, under `hint.fetch`'s rules | Same as for `hint.fetch` |
