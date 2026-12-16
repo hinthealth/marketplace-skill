@@ -8,7 +8,7 @@ The skill is structured by **listing section**. Each section maps to its own pub
 
 | Section | Endpoint | Notes |
 |---|---|---|
-| **Identity** — `name`, `slug`, `type`, `summary`, `built_by_name`, `built_by_url`, `icon` | `PATCH /partner/products/:id` | `slug` + `type` are create-only on the public API — Hint support changes them later. |
+| **Identity** — `name`, `slug`, `type`, `summary`, `built_by_name`, `built_by_url`, `icon` | `PATCH /partner/products/:id` | `slug` + `type` are create-only on the public API — Hint support changes them later. Wrap the fields in `product`, as create-app does: `{"product": {"summary": "…"}}`. |
 | **Overview** — long description + overview images | `GET/PATCH /partner/products/:id/overview` | Returns an empty in-memory overview if none exists; PATCH wraps id-keyed image reconciliation (edit-by-id, create-new, delete-omitted). |
 | **Highlights** — 3–5 feature cards (`title`, `description`, `image`, `position`) | `POST/PATCH/DELETE /partner/products/:id/highlights[/:hid]` | `position` is integer; defaults to next slot via `acts_as_list`. |
 | **Testimonials** — customer testimonials (`text`, `author`, `author_title`, `author_image`, `position`) | `POST/PATCH/DELETE /partner/products/:id/testimonials[/:tid]` | Field names are `text` (NOT `body`) and `author` (NOT `author_name`). The create/update body is wrapped in a `testimonial` key. |
@@ -160,11 +160,11 @@ Ask: **"Apply each section now, or skip / tweak any?"** The partner can apply so
 For each approved section, hit the dedicated endpoint. **Check the response per call** — if one section fails, the others can still apply independently.
 
 ```bash
-# Identity — PATCH /partner/products/:id
+# Identity — PATCH /partner/products/:id, fields wrapped in `product`
 curl -sS -w "\nHTTP %{http_code}\n" -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Acme Health Connect", "summary": "…", "built_by_name": "Acme", "built_by_url": "https://acme.example.com", "icon": "data:image/png;base64,…"}'
+  -d '{"product": {"name": "Acme Health Connect", "summary": "…", "built_by_name": "Acme", "built_by_url": "https://acme.example.com", "icon": "data:image/png;base64,…"}}'
 
 # Overview — PATCH /partner/products/:id/overview
 curl -sS -w "\nHTTP %{http_code}\n" -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID/overview" \

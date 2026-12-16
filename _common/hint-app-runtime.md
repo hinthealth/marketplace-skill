@@ -60,7 +60,7 @@ The manifest is validated strictly: an unknown key anywhere is a build error, no
 | `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `clinical_interaction` may instead map interaction types (`general`, `lab`, `erx`) to pages. Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
 | `models` | Names of the app's models this revision uses. The build fails if one does not exist in the revision's environment (sandbox or live): "Models not defined in the app's sandbox schema: …". |
 | `functions` | Name (`[a-z][a-z0-9_]*`) → `{ entry, trigger }`, no other keys. `trigger.type` is `request`, `schedule`, `webhook`, `event` or `enqueue`. **`trigger.scope` is required**: `installation` or `partner` for `request`, `installation` for every other type. `schedule` needs `cron` (5 fields, read in UTC, at most every 5 minutes). `event` needs `events`, a list of Hint event names (the partner webhook event names, such as `patient.updated`). |
-| `egress` | Hostnames `hint.fetch` may call. |
+| `egress` | Hostnames `hint.fetch` may call, each written out exactly: lowercase, no scheme, port, path or IP address. **No wildcards**: `"*.vendor.com"` fails the build (`egress: "*.vendor.com" is not valid`), so list every subdomain the functions call (`api.vendor.com`, `auth.vendor.com`). A call is allowed only to a host that matches an entry exactly. |
 | `connections` | Product slugs of other partners whose practice credential `hint.withCredentialFetch` may use. A connection's host needs no `egress` entry. See [`partner-credentials.md`](./partner-credentials.md). |
 | `config` | Config names (`[A-Z][A-Z0-9_]*`) functions may read. Values are set through the Partner API, never in the manifest. |
 | `browserSources` | `script`, `style`, `font`, `frame`: https origins (no path) the page may load from. |
@@ -88,7 +88,8 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/models" \
 
 - `name` (`[a-z][a-z0-9_]*`) never changes; it is the path segment the page uses (`/api/apps/models/<name>`).
 - Field types: `string`, `number`, `decimal`, `boolean`, `date`, `datetime`, `currency`, `enum` (needs `values`), `file` (needs `content_types` from `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `application/pdf`; optional `max_bytes`, at most 25 MB). Optional on any field: `display`, `required`, `max_length`, `function_only` (hidden from the page, visible to functions and the Partner API), `sensitive` (a hint to mask it in UIs).
-- `key`: the fields a record is unique by **within one practice**. A create that repeats it is a conflict (409). There is no upsert.
+- **A record's whole `data` is at most 64 KB** (65,536 bytes), measured as JSON across all its fields together, after the write is merged into what the record already holds. A write past it is refused as `'invalid'` with `data: is larger than 65536 bytes`. A `string` field has no length cap of its own: without `max_length` it can take up to what is left of the 64 KB. `max_length` caps its characters. Split larger content across several records.
+- `key`: the fields a record is unique by **within one practice**. A create that repeats it is a conflict (409). There is no upsert. Only live records count: a deleted record frees its key, so a create with the same key succeeds.
 - `"function_only": true` on the model hides the whole model from the page.
 - `PATCH .../app/models/:id` takes the whole new schema. A field's type never changes (remove it and add a new key); a removed field keeps its old values and can come back only with the same type; the `key` cannot change once the model has records.
 - Models are per environment: a sandbox partner key creates sandbox models, used by sandbox revisions.
@@ -124,6 +125,26 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 - **`scope: 'installation'`**: `installation: { id }`, `practice: { id, name }`, `integration: { id }`. A `request` run called from a page adds `user` (with `partner_roles`), `access_context` (`standard` or `platform_support`), `browser_allow_list`, and `patient: { id }` (clinical surfaces) or `interaction: { id }` (clinical interaction).
 - **`scope: 'partner'`**: `partner: { id, name }`, plus `user`, `access_context` and `browser_allow_list` of the admin page that called it. No practice, installation or integration.
 
+`ctx.user`, on a run a page called, is `{ id, email, first_name, last_name, name, phones, partner_roles }`. Every key is always there. `phones` is a list of `{ number, type }` and may be empty. `partner_roles` is the list of the app's roles this user holds in this practice, and is empty when they hold none (treat that as no access). On a `platform_support` run, and on the partner admin page, it is the app's `default_admin_role`. Background runs have no `user`.
+
+### Partner roles
+
+Roles are the app's own, for its own access rules; Hint's practice permissions are separate. Define them on the app, with the body wrapped in `app`:
+
+```bash
+curl -s -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" \
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"app": {
+        "partner_roles": [{"name": "reviewer", "description": "Reviews and approves"}, {"name": "viewer"}],
+        "default_admin_role": "reviewer",
+        "default_non_admin_role": "viewer"
+      }}'
+```
+
+- `partner_roles` replaces the whole list. Each role has a `name` (required, unique) and an optional `description`.
+- `default_admin_role` and `default_non_admin_role` must each name one of the roles. When a practice installs the app, it picks the role its admins get and the role its other users get; with `"prepopulate_role_mappings": true` on the app, those choices start at the two defaults. The user who installs the app gets `default_admin_role`, and so does Hint support. The practice can change a user's roles in Hint afterwards.
+- The same body works for a server app, whose handshake carries the roles as `user.partner_roles`.
+
 ### Response
 
 - Return any JSON value → `200` with it as JSON.
@@ -134,6 +155,8 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 - What a background run (schedule, webhook, event, enqueue) returns goes nowhere. A webhook sender always gets an empty `200` the moment Hint stores the delivery, before the function runs.
 
 ### The `hint` global and other globals
+
+**Every `hint.*` call returns a promise, so `await` it**, except four that answer at once: `hint.crypto.*`, `hint.log`, `hint.now()` and `hint.data.model(name)`. A missing `await` hands the code a pending promise instead of the value, with no error: `hint.config.get('KEY')` without one is a promise, not the key.
 
 | Call | Scope | What it does |
 |---|---|---|
@@ -149,10 +172,10 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 | `hint.withCredentialFetch(productSlug, url, options)` | installation | As `hint.fetch`, to another partner the practice is connected to (listed in `connections`): Hint adds the practice's credential as `Authorization: Bearer …` and allows only URLs under that connection's base URL; the function's code never reads the credential. Throws when the practice has no usable connection. A `bodyBase64` request body is sent as those exact bytes whatever the connection, but one whose `call_path` is `proxy` answers text only — hint-api, not the runner, makes that call — so `responseType` is refused on it. Full contract: [`partner-credentials.md`](./partner-credentials.md). |
 | `hint.crypto.hmac({ algorithm, key, keyEncoding, message, messageEncoding, outputEncoding })` | both | The HMAC of `message` under `key`, as a string. **Answers at once, not with a promise**, as `hint.now()` does. `algorithm`: `sha1`, `sha256` (default), `sha384`, `sha512`. `keyEncoding` and `messageEncoding` are separate and each default to `utf8`; the other values are `hex` and `base64`. `outputEncoding` is `hex` (default) or `base64`. Each input is at most 5 MB of decoded bytes. See [Verify a webhook signature](#verify-a-webhook-signature). |
 | `hint.crypto.timingSafeEqual(left, right)` | both | Whether two strings are equal, in a time that does not depend on where they first differ or on how long either one is. **Answers at once, not with a promise.** Use it, not `===`, to compare a digest with a header value. Both arguments must be strings (a number throws `hint.crypto.timingSafeEqual: the second value must be a string`); lengths may differ. |
-| `hint.config.get(name)` · `hint.config.names()` | both | A declared config value (null when unset); an undeclared name throws. |
+| `hint.config.get(name)` · `hint.config.names()` | both | **Returns a promise**: `await hint.config.get('VENDOR_API_KEY')` resolves with a declared config value (null when unset); an undeclared name rejects. `names()` resolves with the declared names. |
 | `hint.functions.enqueue(name, payload, { key, delaySeconds })` | installation | Starts an `enqueue` function in the same installation, with no user. Resolves `{ id, deduplicated }`. `key` dedupes while a run with that key is still queued; `delaySeconds` up to 7 days; payload up to 64 KB; at most 5 enqueues deep. A refusal rejects with an `Error` whose `code` is `'not_found'` (the app has no `enqueue` function by that name) or `'invalid'` (`delaySeconds` not a whole number or over 7 days, payload over 64 KB, or over 5 enqueues deep), the same names as `HintDataError`'s. |
-| `hint.webhooks.url(name)` | installation | This installation's inbound URL for a `webhook` function (`https://api.hint.com/api/apps/webhooks/<token>`), to register with the vendor. |
-| `hint.log(level, message, data)` · `console.log/info/debug/warn/error` | both | The run's log: levels `debug`, `info`, `warn`, `error`; 200 lines or 32 KB, then truncated. Secret config values are scrubbed. |
+| `hint.webhooks.url(name)` | installation | Resolves with this installation's inbound URL for a `webhook` function (`https://api.hint.com/api/apps/webhooks/<token>`), to register with the vendor. |
+| `hint.log(level, message, data)` · `console.log/info/debug/warn/error` | both | The run's log: levels `debug`, `info`, `warn`, `error`; 200 lines or 32 KB, then truncated. Answers at once. Secret config values are scrubbed everywhere, and values in `data` under many key names are stored as `[FILTERED]`: see [What the log filters](#what-the-log-filters). |
 | `hint.now()` | both | The current time as a `Date`. |
 | `crypto.randomUUID()`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` | both | Standard. `crypto.randomUUID()` is the spelling to write; the same call is reachable as `hint.crypto.randomUUID()` too. |
 | `Intl`, `Date`, `JSON`, `Math` and the rest of the JavaScript language | both | Standard. `Intl` knows time zones: format a practice's local time with `timeZone`. |
@@ -166,6 +189,86 @@ Every run: `app: { id }`, `revision: { id }`, `invocationId`, `trigger`, `attemp
 `hint.data` rejects with `HintDataError` (`code`, `status`, `index`): `'conflict'` (409, the create repeats the model's key in this practice), `'not_found'` (404), `'invalid'` (400/422), `'forbidden'` (403), `'rate_limited'` (429, the run is over its calls a minute), `'error'` (500). `index` is the 0-based position of the failing write in a `batch` or `createMany`, else null. `hint.functions.enqueue` counts against the same calls a minute, and past it rejects with an `Error` whose `code` is `'rate_limited'`. Hint does not retry a `rate_limited` call.
 
 Records reach a function as JSON: `created_at`, `updated_at`, `deleted_at` and `date`/`datetime` field values are ISO 8601 strings, not `Date`s. Wrap one in `new Date(…)` to compute with it.
+
+### What `hint.data` returns
+
+A record is `{ id, model, data, links, created_at, updated_at, deleted_at }`, with function-only fields included in `data`.
+
+| Call | Resolves with |
+|---|---|
+| `list(query)` | An array of records, possibly empty. |
+| `get(id)` | The record, or `null` when there is none with that id. |
+| `create(data, { links })` | The new record. |
+| `update(id, data, { links })` | The record after the change. Only the fields in `data` change; `links` replaces the links when sent. |
+| `delete(id)` | `true`. The record is soft-deleted. |
+| `createMany(rows)` | An array of the new records, in the order of `rows`. It takes data only, no links. |
+| `deleteWhere(conditions)` | The number of records it deleted. |
+| `batch(writes)` | An array with one record per write, in order; a deleted one carries its `deleted_at`. |
+
+`list` takes one object, the same query the page's records API reads from its query string:
+
+```ts
+const open = await hint.data.visit_note.list({
+  filter: {
+    status: 'open',                         // a bare value means eq
+    taken_on: { gte: '2026-01-01' },        // eq, in, gt, gte, lt, lte
+    external_id: { in: ['a-1', 'a-2'] },    // up to 100 values
+  },
+  sort: '-taken_on',                        // a declared field, created_at or updated_at; - for descending
+  limit: 100,                               // default 10, at most 1,000
+  offset: 0,
+  patient: 'pat-…',                         // only records linked to this patient
+  updated_at: { gt: '2026-12-01T00:00:00Z' },
+  include_deleted: true,                    // also soft-deleted records
+});
+```
+
+A filter names declared fields only. `gt`, `gte`, `lt` and `lte` compare numbers, decimals, currencies, dates and datetimes by value and strings as text; a `boolean` field takes `eq` or `in`, never a range. A sort on a field puts records without it last. `list` returns one page: to read everything, raise `offset` by `limit` until a page comes back shorter than `limit`.
+
+### Enqueue chains and resumable work
+
+`ctx.chainDepth` is 0 for every run that starts on its own: a `request` from a page, a `schedule` tick, a `webhook` delivery and an `event`. A run that `hint.functions.enqueue` started is one deeper than the run that enqueued it, and a retry keeps its run's depth. A run at depth 5 can't enqueue: the call rejects with `code: 'invalid'` ("is over 5 enqueues deep"). If the function doesn't catch that, the run ends `error` and is retried, and each retry hits the same refusal. So a chain of enqueues does at most six runs' work.
+
+For work longer than that, such as a backfill, keep the cursor in a record and let a `schedule` function restart the chain, since every tick starts again at depth 0:
+
+```ts
+// functions/backfill_tick.ts — trigger: { "type": "schedule", "scope": "installation", "cron": "*/15 * * * *" }
+export default async function handler() {
+  await hint.functions.enqueue('backfill_step', {}, { key: 'backfill:patients' });
+}
+```
+
+```ts
+// functions/backfill_step.ts — trigger: { "type": "enqueue", "scope": "installation" }
+// Model "backfill_state": fields name (string), cursor (number), done (boolean); key ["name"]
+export default async function handler(request, ctx) {
+  const [state] = await hint.data.backfill_state.list({ filter: { name: 'patients' } });
+  if (state?.data.done) return;
+
+  const cursor = state?.data.cursor ?? 0;
+  const page = await hint.api('get', '/api/provider/patients', { limit: 100, offset: cursor });
+  // … process the page …
+
+  const next = { name: 'patients', cursor: cursor + page.length, done: page.length < 100 };
+  if (state) await hint.data.backfill_state.update(state.id, next);
+  else await hint.data.backfill_state.create(next);
+
+  if (next.done || ctx.chainDepth >= 5) return; // the next schedule tick carries on
+  await hint.functions.enqueue('backfill_step', {}, { key: 'backfill:patients' });
+}
+```
+
+Write the cursor before enqueueing, so a retried or repeated step starts where the last one stopped. The `key` keeps a tick from queueing a second step while one is still queued. Once `done` is set, the tick's steps return at once; remove the schedule in the next revision.
+
+### What the log filters
+
+Hint stores `hint.log`'s third argument, `data`, with Hint's sensitive-parameter filter applied. A value under a key that **contains** one of these names, ignoring case, is stored as `[FILTERED]` whatever its type: a string, a number, a boolean, an object or a list.
+
+`password`, `self_buy_user_id`, `name`, `email`, `dob`, `gender`, `age`, `joined_practice_date`, `lead_source`, `eligibility_start_date`, `eligibility_end_date`, `number`, `street`, `suite`, `line1`, `line2`, `city`, `state`, `zip`, `country`, `longitude`, `latitude`, `health_insurance`, `group_id`, `member_id`, `payer_id`, `content`, `stripe_token`, `ssn`, `license_no`, `drivers_license`, `recipient`
+
+The names match inside longer keys, so `message` and `page` (they contain `age`), `has_email`, `filename`, `content_type` and `state` are all filtered. A field's `sensitive` flag plays no part in it.
+
+To keep a value you need in the log, put it under a key that contains none of these names (`note` rather than `message`, `step` rather than `state`), or write it into the message text, the second argument. The message, and the text `console.log` writes, are only scrubbed of secret config values. Never log patient data either way.
 
 ### Verify a webhook signature
 
@@ -236,6 +339,7 @@ The standard `fetch` wrapper does the base64 itself: give it a `Uint8Array` or `
 | `hint.data` + `hint.functions.enqueue` | 2,000 calls a minute | 2,000 calls a minute |
 | `hint.api` / `hint.partnerApi` / `hint.data` response | 5 MB | 5 MB |
 | `hint.crypto.hmac` `key` and `message`, decoded | 5 MB each | 5 MB each |
+| One record's `data`, as JSON, all fields together | 64 KB | 64 KB |
 | Request body from the page or a webhook | 256 KB | 64 KB payload (enqueue) |
 | Response | 1 MB | (ignored) |
 | Log | 200 lines / 32 KB | 200 lines / 32 KB |
@@ -273,6 +377,22 @@ Each of these rejects at once with `code: 'not_hosted_by_hint'` on a page Hint d
 
 A practice page calls only `"scope": "installation"` request functions and the admin page only `"scope": "partner"` ones; the other kind is a 404.
 
+**These calls don't wait for `HintSDK.init`.** `HintSDK.functions`, `HintSDK.api`, `HintSDK.partnerApi` and your own calls to `/api/apps/*` need only the session token in the URL fragment, so start them as the page loads. `HintSDK.init` is what fills `HintSDK.user`, `currentPatient` and `interaction`; on a Hint App, `GET /api/apps/session` also answers the user, the patient id and the interaction id, without it.
+
+**Show a failure on the page.** When a call rejects or answers an error status, replace the loading skeleton with a short message and a way to try again. A skeleton left up forever tells the user nothing and hides the error from whoever is debugging.
+
+**Surface blocked loads while developing.** The page's security policy refuses a script, style, font, frame or request it doesn't allow, and only the browser console says so. Listen for the refusals and show them on the page while you build:
+
+```js
+document.addEventListener('securitypolicyviolation', (event) => {
+  const blocked = String(event.blockedURI).split('?')[0];
+  showDevNotice( // your own function that writes into the page
+    `Blocked by the page's security policy (${event.effectiveDirective}): ${blocked}`);
+});
+```
+
+Drop the query string, as above: it can carry tokens or patient data. Take the notice out, or hide it, before practices use the app.
+
 ### The session token
 
 Hint opens the page with an app session token in the URL fragment: `#session=<token>`. The SDK reads it itself. For direct calls to `/api/apps/*`, send it as a bearer token:
@@ -292,7 +412,7 @@ On a practice page, the token reads and writes this practice's records (not func
 
 | Call | What it does |
 |---|---|
-| `GET /api/apps/models/<model>` | List. `filter[field]=v` or `filter[field][op]=v` (`eq`, `in` comma-separated up to 100, `gt`, `gte`, `lt`, `lte`; declared fields only), `sort=field` or `-field` (default `created_at`), `updated_at[gt]=<iso>` with `include_deleted=true` to poll for changes, `patient=pat-…`, `limit` (default 10, at most 100), `offset`. `X-Count` header. |
+| `GET /api/apps/models/<model>` | List. `filter[field]=v` or `filter[field][op]=v` (`eq`, `in` comma-separated up to 100, `gt`, `gte`, `lt`, `lte`; declared fields only), `sort=field` or `-field` (default `created_at`), `updated_at[gt]=<iso>` with `include_deleted=true` to poll for changes, `patient=pat-…`, `limit` (default 10, at most 100), `offset`. The `X-Count` header is the number of records on this page, not the total. |
 | `GET /api/apps/models/<model>/<id>` | One record. |
 | `POST /api/apps/models/<model>` | `{ "data": {…}, "links": [{ "linkable": { "id": "pat-…" } }] }` → 201. |
 | `PATCH /api/apps/models/<model>/<id>` | `{ "data": {…} }` changes only the named fields; `links` replaces the links when sent. |
@@ -341,7 +461,19 @@ When a revision ends `build_failed`, **read `build_log` on the revision first** 
 
 ### Place the surfaces
 
-After the first upload, place each surface with `POST .../app/surfaces` (`{"surface": {"type": "core_page", "core_page_icon": …, "core_page_icon_label": …}}`, the same fields as a server app's surfaces, **without `source_url`**: Hint serves the page the live manifest declares for that type). Place `partner_admin` the same way. A build warns when the manifest declares a surface no placed surface shows. Placing before the first upload fails, because the app is not yet a Hint App and a server surface needs a `source_url`.
+After the first upload, place each surface with `POST .../app/surfaces` (`{"surface": {"type": "core_page", "core_page_icon": …, "core_page_icon_label": …}}`, the same fields as a server app's surfaces, **without `source_url`**: Hint serves the page the live manifest declares for that type). Place `partner_admin` the same way. A build warns when the manifest declares a surface no placed surface shows. Placing before the first upload fails, because the app is not yet a Hint App and a server surface needs a `source_url`. Once the app is a Hint App, `source_url` and `localhost_source_url` are ignored if sent.
+
+The fields each surface type takes, on `POST .../app/surfaces` and on `PATCH .../app/surfaces/:id`:
+
+| Surface | Fields |
+|---|---|
+| `core_page` | `core_page_icon` (a `data:` URI, at most 5 MB; read back as `core_page_icon_url`), `core_page_icon_label` (the sidebar label; keep it to 14 characters), `core_page_auto_adjust_height` |
+| `clinical_chart` | `clinical_chart_icon` (a `data:` URI, at most 5 MB; read back as `clinical_chart_icon_url`), `clinical_chart_icon_label` (the label beside the chart icon; keep it to 14 characters) |
+| `clinical_interaction` | `interaction_type` (`general`, the default, `lab` or `erx`), `interaction_title`, `interaction_description` |
+| `settings` | `settings_label` |
+| `partner_admin` | none beyond `type` |
+
+Sending an `..._icon_url` field instead of `..._icon` does nothing: the request field is the `data:` URI.
 
 ### Install
 
