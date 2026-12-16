@@ -236,6 +236,39 @@ naming a product the practice has not installed is also a `400`.
 
 Calls made from inside an embedded surface do not need it: the session already names the product.
 
+## Patient notes
+
+Notes are the short staff notes on a patient's page in Hint, such as "Prefers to be called after 5pm". They are not clinical documentation: use a clinical note interaction (`/api/provider/patients/{id}/interactions/clinical_note`) for that.
+
+```
+GET    /api/provider/patients/{patient_id}/notes        → list, newest first
+GET    /api/provider/patients/{patient_id}/notes/{id}
+POST   /api/provider/patients/{patient_id}/notes        { "content": "..." }
+PATCH  /api/provider/patients/{patient_id}/notes/{id}   { "content": "..." }
+DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
+```
+
+```json
+{
+  "id": "not-ab12C345DeF6",
+  "patient": { "id": "pat-ab12C345DeF6", "name": "Jordan Rivera" },
+  "content": "Prefers to be called after 5pm",
+  "flagged": false,
+  "created_by": { "id": "ptr-ab12C345DeF6", "name": "Acme Scheduling", "type": "partner" },
+  "created_at": "2026-12-01T10:00:00.000000-08:00",
+  "updated_at": "2026-12-01T10:00:00.000000-08:00"
+}
+```
+
+- **The list holds everyone's notes**, not only yours: users and other partners add them too (Hint staff appear as `System Admin`). `created_by.type` is `user` or `partner`. To find your own, keep the `id` of each note you create, or match `created_by.id` to your partner ID (`HINT_PARTNER_ID` on a self-hosted app).
+- **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `403`.
+- **There is no `updated_at` filter.** The list pages with `limit` and `offset`, so page the whole list to sync.
+- **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
+- **Writes need a writable key.** A read-only key can list and show notes; creating, updating or deleting one returns `403`.
+- **On a Hint App, notes fall under the `patients` scope.** Their path starts with `/api/provider/patients`, so reading them needs `patients:read` and writing them needs `patients:write`, which allows every write to patients.
+
+Notes from any creator can also be flagged or unflagged with `PATCH` and `{ "flagged": true }`. `flagged` is ignored on create, so create the note and then flag it. Filter the list with `?flagged=true`; it is the only filter.
+
 ## `patient_access` — which interactions the patient can see
 
 Clinical interactions carry a boolean `patient_access` field on both the list (`GET /api/provider/interactions`) and detail endpoints. It is `true` when the interaction has been shared with the patient and is viewable by them, `false` otherwise. Use it to decide what a patient-facing surface should display — do not assume every interaction returned by the Provider API is patient-viewable.
