@@ -15,7 +15,7 @@ If you reuse the listing icon for the sidebar, the result is a saturated brand-c
 
 ## Picking the glyph
 
-Material Symbols (Google's open-source icon set, https://fonts.google.com/icons) is the canonical source — it's what Hint's own nav uses, so a sidebar icon picked from there drops in cleanly with no styling adjustments. Browse the set in the picker, pick the **Outlined** style at weight 400 (normal grade), and note the glyph's name (e.g. `science`, `receipt_long`, `groups`).
+Material Symbols (Google's open-source icon set, https://fonts.google.com/icons) is the canonical source — it's what Hint's own nav uses, so a sidebar icon picked from there drops in cleanly with no styling adjustments. Browse the set in the picker, pick the **Outlined** style at weight 400 (normal grade), and note the glyph's name (e.g. `science`, `receipt_long`, `groups`). Outlined applies to this sidebar glyph specifically — icons inside the app's own UI use Material Symbols Rounded ([`brand-styles.md`](./brand-styles.md#icons)). Don't carry the Rounded style into the sidebar: it won't match the nav.
 
 **Domain → suggested glyph.** Use the partner's app description (gathered in `create-app` Step 1) to pick a starting glyph. None of this is prescriptive — if the app's domain has a more specific match in Material Symbols, use it.
 

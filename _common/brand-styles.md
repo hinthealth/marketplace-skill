@@ -248,8 +248,13 @@ most common elevation mistake.
 
 ## Icons
 
+This section covers the icons **inside** your app's own UI — buttons, rows, toolbars, empty
+states. It does not cover the `core_page` sidebar icon, which is a separate asset in the
+practice's left nav and is always **Material Symbols Outlined** at weight 400, because that
+is what Hint's own nav uses: see [`sidebar-icons.md`](./sidebar-icons.md) for that one.
+
 Outline icons at 24×24 on a 2px stroke with rounded caps, inheriting `currentColor`.
-**Material Symbols Rounded** is the sanctioned source for a partner app — it matches the
+**Material Symbols Rounded** is the sanctioned source for in-app icons — it matches the
 house style and needs no asset handoff.
 
 - Sizes: 16 for dense rows, 20 for common use, 24 for nav and toolbars.

@@ -1,6 +1,8 @@
 # Hint Marketplace Contract (shared fragment)
 
-Every Hint marketplace app — regardless of stack or hosting — has to implement three HTTP routes and consume the reserved env vars. This file is the canonical description of that contract; individual skills link to it instead of repeating it.
+Every **self-hosted** Hint marketplace app — one the partner runs on their own infrastructure, whatever the stack — has to implement three HTTP routes and consume the reserved env vars. This file is the canonical description of that contract; individual skills link to it instead of repeating it.
+
+**This file does not apply to a Hint App.** A Hint App runs on Hint, has no server of its own, and implements none of the routes below — its contract is [`hint-app-runtime.md`](./hint-app-runtime.md). If the app you are building is a Hint App, stop reading here.
 
 ## Required routes
 
