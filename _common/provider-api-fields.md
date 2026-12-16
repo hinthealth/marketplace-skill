@@ -94,7 +94,7 @@ external, external_type                  // true if recorded outside Hint
 
 ## Practitioner — `GET /provider/practitioners`
 
-**Practitioners are NOT the same as users.** A practitioner is a credentialed clinician (NPI, specialty, billing identity, panel_size, schedulable) — the entity who appears on encounters and gets attributed in billing. A `/provider/users` row is a portal login, possibly held by a non-clinician. The two overlap when a clinician also logs in but the lists model different concepts: a credentialed practitioner without a portal account is still a practitioner; a staff user without credentials is not. Use `/practitioners` whenever the app cares about clinical attribution, visit authorship, or "doctors at this practice." Reach for `/users` only when the app specifically wants "who has portal access."
+**Practitioners are NOT the same as users.** A practitioner is a credentialed clinician (NPI, specialty, billing identity, panel_size, schedulable) — the entity who appears on encounters and gets attributed in billing. A `/provider/users` row is a portal login, possibly held by a non-clinician. The two overlap when a clinician also logs in but the lists model different concepts: a credentialed practitioner without a portal account is still a practitioner; a staff user without credentials is not. Use `/practitioners` whenever the app cares about clinical attribution, visit authorship, or "doctors at this practice." Reach for `/users` only when the app specifically wants "who has portal access." They do join: a `/provider/users` row carries `practitioner: { id, name }` — the practitioner linked to that user in the installed practice, or `null`. Reconcile on that id.
 
 ```
 id, name, email, bio, photo_url,
@@ -105,9 +105,18 @@ online_signup_visibility,
 locations: [ { id, name, address_state, ... } ],
 npi: { number, first_name, last_name, type },
 specialties: [ { id, name } ]
+
+// GET /provider/practitioners/:id?expand[]=credentials only
+credentials: {
+  degree,                                 // earned credential: 'MD', 'DO', 'NP'
+  state_licenses:    [ { number, state, expiration } ],
+  dea_registrations: [ { number, state, expiration } ]
+}
 ```
 
 `panel_size` is the live count of patients attributed to this practitioner (server-computed; don't recount via the patients endpoint). `panel_size_limit` is the cap set by the practice.
+
+**Credentials are detail-only, so you have to ask for them:** `GET /provider/practitioners/:id?expand[]=credentials`. The list never carries them. `null` means there is nothing to read — a practitioner with no connected Hint user has no credentials. Present-but-empty (`degree: null`, both lists `[]`) means a record exists and nobody has filled it in.
 
 ## What's NOT here
 
