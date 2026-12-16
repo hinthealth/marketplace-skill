@@ -237,6 +237,20 @@ naming a product the practice has not installed is also a `400`.
 
 Calls made from inside an embedded surface do not need it: the session already names the product.
 
+## Listing appointments
+
+`GET /api/provider/appointments` needs a date range on every call:
+
+```
+GET /api/provider/appointments?start_date=2026-12-01&end_date=2026-12-31&limit=100&offset=0
+```
+
+- `start_date` and `end_date` are both required, as ISO 8601 dates or datetimes, and both ends are included. `end_date` must not be before `start_date`, and the range may not exceed 31 days. Page through longer periods one window at a time.
+- Send the parameters in snake_case. The error for a missing one names it in camelCase ("endDate is required"), but `endDate` in the query is ignored.
+- Optional: `patient` (a `pat-…` id), `status` (`unconfirmed`, `confirmed`, `cancelled`; repeat it or comma-separate it), `limit` (default 10, at most 100) and `offset`. `X-Total-Count` carries the total for the range.
+- A recurring appointment comes back once per occurrence inside the range. Declined appointments are left out.
+- Appointments are a clinical feature. A practice without Hint's clinical features answers `403` with `code: "emr_not_enabled"` ("The EMR feature set is not enabled for this practice"); the same holds for the other clinical endpoints, such as allergies and diagnoses.
+
 ## Patient notes
 
 Notes are the short staff notes on a patient's page in Hint, such as "Prefers to be called after 5pm". They are not clinical documentation: use a clinical note interaction (`/api/provider/patients/{id}/interactions/clinical_note`) for that.

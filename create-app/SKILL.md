@@ -12,9 +12,22 @@ Set `$HINT_API_URL=https://api.hint.com` for both sandbox and live work (Partner
 
 If this skill, Hint's docs, the Hint API or the Hint MCP server gets in your way (a wrong or unclear step, a response that doesn't match the docs, something Hint can't do), offer to tell Hint. Note each problem as you hit it. Just before your final report, or when you stop because you are stuck, fetch https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md and follow it. Send nothing until the user has agreed to share feedback with Hint: that file says how to ask, and they only need to agree once. If nothing got in your way, send nothing and don't ask. Never include patient information, credentials or the app's source code.
 
+## Before You Write Code: What Needs a Person
+
+Some steps need a person: someone signing in to Hint, or Hint support changing a setting. Settle them before you write any code, so the build doesn't stop halfway. Go through this list with the user once you know what the app does (below), and say which items apply:
+
+- [ ] **A sandbox partner API key** (`sbx-…`), from the Partner Portal or, on a practice-initiated start, the practice's App tab. See [Setting Up a Sandbox Partner](#setting-up-a-sandbox-partner).
+- [ ] **Hint Apps enabled for the partner** (Hint App only). Hint support turns it on; nobody else can. [Step 1](#step-1-verify-partner--gather-context) checks what it can.
+- [ ] **Permission for another product**, when the partner already has one and this app needs its own ([Step 1](#step-1-verify-partner--gather-context) decides). Hint support allows a partner more than one product.
+- [ ] **A sandbox practice the user can sign in to** as someone allowed to manage its integrations, such as a practice admin. Installing the app is done in the browser, by that person; the API can't do it for them.
+- [ ] **Hint's clinical features on the sandbox practice**, when the app reads or writes clinical data (appointments, allergies, diagnoses and other clinical records). Without them those endpoints answer `403` `emr_not_enabled`. An admin of the partner, signed in to the live partner in the Partner Portal, creates a clinical account for the sandbox practice from the **Sandboxes** section. The practice also needs patients with the clinical data the app reads.
+- [ ] **Credentials for each outside service** the app calls, and the agreements that cover sending it patient data (see [Where patient data goes](#where-patient-data-goes)).
+
+Anything that needs Hint support goes to [devsupport@hint.com](mailto:devsupport@hint.com) with the partner's `ptr-…` id. Ask the user to send those requests now rather than after the app is built.
+
 ## Getting Started
 
-> The Hint portal suggests the phrases "Use the marketplace skill in hosted mode" and "Use the marketplace skill in managed hosted mode". Either one means the user picked **Hint App**, so don't ask question 3. The managed form also means a practice-initiated start (below).
+> The Hint portal suggests the phrases "Use the marketplace skill in hosted mode" and "Use the marketplace skill in managed hosted mode". Either one means **Hint App**. The managed form also means a practice-initiated start (below).
 
 ### Practice-initiated start
 
@@ -23,29 +36,36 @@ If the user's phrase was the managed one, they came in from the **App** tab in t
 - The sandbox partner + practice + API key are already provisioned for them; **skip the "Setting Up a Sandbox Partner" section below entirely**.
 - They copy the sandbox API key from the practice App tab (not the Partner Portal). If they don't have one yet, point them at `/admin/developers/app` in their practice account.
 
-Then proceed with questions 1 + 2 below and skip straight to Step 1.
+Then ask what the app does, as below, and skip straight to Step 1. The app is a Hint App.
 
 ### Regular partner mode
 
-Ask the user three things:
+Ask the user one question: **What does your app do?** Get a description of the app they want to build. Examples:
 
-1. **What does your app do?** Get a description of the app they want to build. Examples:
-   - "A patient messaging tool that lets practitioners send secure messages"
-   - "A lab results viewer that displays clinical data"
-   - "A billing dashboard showing charges and payments"
+- "A patient messaging tool that lets practitioners send secure messages"
+- "A lab results viewer that displays clinical data"
+- "A billing dashboard showing charges and payments"
 
-2. **What type of surface?** How should the app appear in Hint:
-   - **Core Page** (`core_page`) — a full-page app accessible from the sidebar. Best for dashboards, tools, and standalone features.
-   - **Clinical Interaction** (`clinical_interaction`) — appears within clinical workflows, in the context of a specific patient/interaction. Best for clinical tools, lab viewers, and patient-specific features. Receives patient context via `HintSDK.currentPatient` and `HintSDK.interaction`. Set `interaction_type` to choose where it opens: `general` (the default) starts a standalone partner interaction from the command palette and the Interactions widget; `lab` appears as a tab inside the Lab Order interaction instead; `erx` appears as a tab inside a new Rx (prescription) interaction. An app may register one of each, so a lab or prescribing tool can also offer a general entry point.
-   - **Clinical Chart** (`clinical_chart`) — embedded inside the patient chart view, alongside Hint's native chart sections. Best for chart-resident widgets (latest labs, risk scores, care plan summaries) that should always be visible whenever the practitioner has a chart open, not just during an active interaction. Receives `HintSDK.currentPatient` (no `interaction` since the surface lives outside the interaction timeline).
-   - **Settings** (`settings`) — embedded inside the practice's settings area, alongside Hint's own configuration tabs. Best for partner-specific configuration UI (API keys the practice needs to enter, feature toggles, sync schedules, etc.). The surface is labeled via `settings_label` on the API (defaults to the app name).
-   - **Partner admin** (`partner_admin`, **Hint App only**) — a page for the partner's own staff, opened from an **Admin** tab on the product in the partner portal, that works across every practice that installed the app (review, approve, charge, export). Practices never see it. Usually added next to one of the practice surfaces above.
+The user may not be a developer. Decide the hosting and the surfaces yourself from the description, then tell them what you chose in a line or two, so they can correct it before you build ("I'll build this as a Hint App with a page in the sidebar and a settings page."). Ask only when the description leaves a real choice open.
 
-3. **How do you want to host it?**
-   - **Hint App** — Hint runs the whole app: a static front end, server-side functions in Hint's JavaScript runtime, and records stored in Hint. There is no server, database, handshake or API key in the app's code, and the app can add a `partner_admin` page for the partner's own staff that works across every practice. Easiest path; pick this unless the app needs a server of its own. It fits any app whose server would only call the Hint API, call a few outside APIs, and store per-practice data. Hint has to enable custom apps (Hint Apps) for the partner first; Step 1 checks this before anything is built. The contract is [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md).
-   - **Self-hosted** — You already have (or will deploy) the app on your own infrastructure (Vercel, your AWS account, a VM, wherever). The skill only registers your URLs with Hint and confirms the marketplace contract. Any stack works.
+**Hosting.** Build a **Hint App** unless the user says they already have code or a server for this app, or asks to host it themselves; only then bring up Self-hosted.
 
-The mode the user picks determines which path the skill follows after the shared setup. Hold onto the answer — you'll branch on it after Step 2.
+- **Hint App** — Hint runs the whole app: a static front end, server-side functions in Hint's JavaScript runtime, and records stored in Hint. There is no server, database, handshake or API key in the app's code, and the app can add a `partner_admin` page for the partner's own staff that works across every practice. It fits any app whose server would only call the Hint API, call a few outside APIs, and store per-practice data. Hint has to enable custom apps (Hint Apps) for the partner first; Step 1 checks this before anything is built. The contract is [`_common/hint-app-runtime.md`](../_common/hint-app-runtime.md).
+- **Self-hosted** — The partner already has (or will deploy) the app on their own infrastructure. The skill only registers their URLs with Hint and confirms the marketplace contract. Any stack works.
+
+**Surfaces.** Pick the ones the description calls for; most apps need one or two:
+
+- **Core Page** (`core_page`) — a full-page app accessible from the sidebar. Pick it for dashboards, tools, and anything that works across patients.
+- **Clinical Interaction** (`clinical_interaction`) — appears within clinical workflows, in the context of a specific patient/interaction. Pick it for tools used during a visit, lab viewers, and patient-specific features. Receives patient context via `HintSDK.currentPatient` and `HintSDK.interaction`. Set `interaction_type` to choose where it opens: `general` (the default) starts a standalone partner interaction from the command palette and the Interactions widget; `lab` appears as a tab inside the Lab Order interaction instead; `erx` appears as a tab inside a new Rx (prescription) interaction. An app may register one of each, so a lab or prescribing tool can also offer a general entry point.
+- **Clinical Chart** (`clinical_chart`) — embedded inside the patient chart view, alongside Hint's native chart sections. Pick it for chart-resident widgets (latest labs, risk scores, care plan summaries) that should always be visible whenever the practitioner has a chart open, not just during an active interaction. Receives `HintSDK.currentPatient` (no `interaction` since the surface lives outside the interaction timeline).
+- **Settings** (`settings`) — embedded inside the practice's settings area, alongside Hint's own configuration tabs. Pick it when the practice has to enter or choose something (an account id, feature toggles, sync schedules). The surface is labeled via `settings_label` on the API (defaults to the app name).
+- **Partner admin** (`partner_admin`, **Hint App only**) — a page for the partner's own staff, opened from an **Admin** tab on the product in the partner portal, that works across every practice that installed the app (review, approve, charge, export). Practices never see it. Pick it next to a practice surface when the partner's staff act on what practices send.
+
+The hosting you chose decides which path the skill follows after the shared setup. Hold onto it — you'll branch on it after Step 2.
+
+### Where patient data goes
+
+An app that sends patient data to an outside service (an AI model provider, a messaging or email service, a lab, any vendor API) hands that data to a third party. Before the practice uses it, that vendor must be covered by the agreements the practice relies on for patient data, such as a business associate agreement (BAA). Tell the user which outside hosts the app will call, from its `egress` list or, for a self-hosted app, from its code, and what data goes to each, so they can check those agreements. State the facts; don't give legal advice.
 
 Then ask if they already have a **sandbox partner API key** (starts with `sbx-`). If not, walk them through creating one:
 
@@ -75,10 +95,10 @@ This endpoint returns a small public profile, so a field may be absent. **A miss
 
 **A Hint App requires custom apps to be enabled for the partner.** Hint support turns it on; the partner can't, and on a practice-initiated start the practice can't either. While it's off, every Hint App upload is rejected with "Custom apps are not enabled for this partner". Branch on what the response actually contains:
 
-- **`custom_apps_enabled` is absent** → continue, whichever mode the user picked. Absent is unknown, not disabled — an older deployment or sandbox simply doesn't publish the flag. If custom apps are in fact off, the revision upload in Step H5 says so plainly; handle it then (see [Troubleshooting](#troubleshooting)). Don't warn the user, don't draft a support email, and don't stop.
+- **`custom_apps_enabled` is absent** → continue, whichever hosting was chosen. Absent is unknown, not disabled — an older deployment or sandbox simply doesn't publish the flag. If custom apps are in fact off, the revision upload in Step H5 says so plainly; handle it then (see [Troubleshooting](#troubleshooting)). Don't warn the user, don't draft a support email, and don't stop.
 - **`custom_apps_enabled: true`** → continue.
-- **`custom_apps_enabled: false`, and the user picked Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
-- **`custom_apps_enabled: false`, and the user picked Hint App (or came in on a practice-initiated start)** → stop here and don't build the app. Tell the user that Hint Apps aren't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. On a practice-initiated start there's no other path, so end the session once they have the next step. Once support confirms it's on, continue — don't wait for this GET to report `true`.
+- **`custom_apps_enabled: false`, and the app is Self-hosted** → continue; the flag doesn't apply to apps the partner hosts themselves.
+- **`custom_apps_enabled: false`, and the app is a Hint App (including a practice-initiated start)** → stop here and don't build the app. Tell the user that Hint Apps aren't enabled for their account yet and that they can email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner `id` (`ptr-...`) from the response above to request it. In regular partner mode, also offer Self-hosted as a way to keep going now. On a practice-initiated start there's no other path, so end the session once they have the next step. Once support confirms it's on, continue — don't wait for this GET to report `true`.
 
 Then look up the partner's product — every app endpoint is scoped to a `product`, so you need its id before doing anything else:
 
@@ -87,11 +107,25 @@ curl -s "$HINT_API_URL/api/partner/products" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-Returns a bare JSON array. Most partners have exactly one product; pick the first entry and save its `id` (looks like `ppro-XXXXXXXXXX`) as `$PRODUCT_ID`. If the partner has multiple products, match by `name` against the app the user is building. The Partner Portal URL bar (`/partner/products/ppro-XXXXXXXXXX/activation_settings`) also exposes the ident as a fallback.
+Returns a bare JSON array: each product has an `id` (`ppro-XXXXXXXXXX`), a `name`, a `type` and `partner_backend.id`. **Don't take the first product because it is there.** A new app gets a product of its own unless an existing one is unused. Check each product:
 
-**If the partner has no product yet — or is deliberately adding another** — create one with `POST /api/partner/products` (a second product only succeeds if the partner has `allow_multiple_products` set; otherwise the create returns "Partner already has a product", which means they aren't approved for multiple products — point them at [devsupport@hint.com](mailto:devsupport@hint.com)). Every product attaches to exactly one of the partner's backends, and the create payload decides which:
+```bash
+curl -s "$HINT_API_URL/api/partner/installations?partner_product=$ID" -H "Authorization: Bearer $API_KEY"
+curl -s "$HINT_API_URL/api/partner/products/$ID/app" -H "Authorization: Bearer $API_KEY"
+```
+
+A product is in use when any of these holds:
+
+- An installation has `status: "active"`: a practice has installed it. (In a sandbox, every new product gets a `deactivated` installation in each sandbox practice; those don't count.)
+- It already has an app (the second call answers one instead of a 404). `runtime` says which kind: `constrained` is a Hint App, `server` a self-hosted one. An app keeps its runtime for life, so a self-hosted app's product can never hold a Hint App.
+- Its `type` is not `app`, for example `integration`: a product made for API access rather than for a marketplace app.
+
+When the user is updating the app a product already holds, use that product and go to [Deploying Updates](#deploying-updates). For a new app, use an existing product only when none of the above holds, and save its `id` as `$PRODUCT_ID`. Otherwise tell the user what the existing product is used for and ask before reusing it; the default for a new app is a new product. The Partner Portal URL bar (`/partner/products/ppro-XXXXXXXXXX/activation_settings`) also shows a product's id.
+
+**If the partner has no product yet, or the new app needs its own**, create one with `POST /api/partner/products`, here in Step 1, before any code is written. A partner may hold more than one product only once Hint support allows it (`allow_multiple_products`); until then, a second create is refused with "Partner already has a product". If that happens, stop and tell the user: they email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner's `ptr-…` id, and you continue once it is allowed. Every product attaches to exactly one of the partner's backends, and the create payload decides which:
 
 - **One backend (the common case):** omit both `backend` and `create_new_backend`. The API attaches the partner's default backend.
+- **A Hint App next to a self-hosted app:** pass `create_new_backend: true` when the backend you would otherwise get already serves a self-hosted app (a product whose app has `runtime: "server"` points at it through `partner_backend.id`). A backend holds the practice connections and the webhook endpoints that its products share, so a Hint App on the self-hosted app's backend would share them with that app's server. A Hint App doesn't use a backend's connection settings, so a fresh one costs nothing.
 - **The partner has more than one backend:** the API won't guess — omitting both is rejected with a 422. List the backends first (`GET /api/partner/backends`), then pass either `backend: "pbnd-XXXXXXXXXX"` to reuse a specific existing one, or `create_new_backend: true` to mint a fresh backend for this product. Confirm the choice with the user; for an additional product that should stay isolated, default to `create_new_backend: true` and reuse only when the user says it shares an existing backend.
 - **Never send both** `backend` and `create_new_backend` — that's a 422.
 
@@ -129,7 +163,7 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" \
 
 ---
 
-**Branch on the mode the user picked in Getting Started:**
+**Branch on the hosting chosen in Getting Started:**
 
 - **Hint App** → continue with **[Hint App Mode](#hint-app-mode)** below. It places its own surfaces, so it skips Step 5 and rejoins at **Step 6: Configure the Marketplace Listing**.
 - **Self-hosted** → jump to **[Self-Hosted Mode](#self-hosted-mode)** (right after the Hint App Mode steps), then run **Step 5: Configure Marketplace Settings**.
@@ -154,7 +188,7 @@ If the functions need outside credentials, store them as secret config now: `POS
 
 Build the package layout in a temp directory:
 
-1. `hint.app.json` with `schemaVersion: 1`, the surfaces the user picked (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, the slug of each connection from Step H3 in `connections`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
+1. `hint.app.json` with `schemaVersion: 1`, the surfaces chosen in Getting Started (pages under `web/dist/`), the models from Step H3, each function with its `trigger.type` **and `trigger.scope`**, every outside host in `egress`, every config name in `config`, the slug of each connection from Step H3 in `connections`, and the Hint API scopes: `hintApi.scopes` for functions, and `hintApi.pageScopes` only for reads the page makes itself.
 
    Also list every origin **the page's own browser** loads from in `browserSources` ([shape](../_common/hint-app-runtime.md#package-layout)) — anything left out is blocked silently at render time, not at build time. **The brand font needs two entries: `https://fonts.googleapis.com` under `style` and `https://fonts.gstatic.com` under `font`.** Without both, the Wix Madefor Text `<link>` from [`_common/brand-styles.md`](../_common/brand-styles.md#font) is refused and the surface renders in a system font that looks nothing like Hint — with no error the user will notice.
 
@@ -179,7 +213,7 @@ Then continue with **Step 6: Configure the Marketplace Listing**.
 
 ## Step H7: Verify
 
-Install the app in the sandbox practice (Step 7's install steps), open each surface, and exercise every function. Check each run on `GET /api/partner/products/$PRODUCT_ID/app/invocations` for its `status`, `log` and `error_message`. Install it in a second sandbox practice too: a Hint App must work unchanged for any practice. Report the summary as in Step 7, with `Hosting: Hint App`, the functions and their triggers instead of routes, and the models. Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
+Install the app in the sandbox practice (Step 7's install steps), open each surface, and exercise every function. Check each run on `GET /api/partner/products/$PRODUCT_ID/app/invocations` for its `status`, `log` and `error_message`. Install it in a second sandbox practice too: a Hint App must work unchanged for any practice. Then fill in the listing ([Step 8](#step-8-fill-in-the-listing)) and report the summary as in Step 7, with `Hosting: Hint App`, the functions and their triggers instead of routes, and the models. Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 ---
 
@@ -328,7 +362,7 @@ An app can have one surface of each type at most (`core_page`, `clinical_interac
 
 > **Browser capabilities (`browser_allow_list`).** If any surface needs a gated browser capability — the device camera via `navigator.mediaDevices.getUserMedia` (live photo capture, barcode scanning, video), microphone, or geolocation — set `browser_allow_list` on the **app** (not the surface): `PATCH $HINT_API_URL/api/partner/products/$PRODUCT_ID/app` with `{"app": {"browser_allow_list": ["camera", "microphone"]}}`. Supported values: `camera`, `microphone`, `geolocation`; defaults to `[]`. Practices/partners can also toggle these in the portal under App Settings → Edit App → "Browser Capabilities". Hint renders every embed iframe for the app with a matching Permissions Policy `allow` attribute, which browsers require before the capability can even prompt inside a cross-origin iframe. The end user still sees the browser's normal permission prompt — the list delegates the capability, it does not grant it. The `allow` attribute is rendered at embed time, so changes only apply to newly opened surfaces — reload any already-open surface after changing the list. Without it, getUserMedia is rejected immediately (`NotAllowedError`) with no prompt. The handshake payload echoes the current `browser_allow_list` — preflight against it before calling getUserMedia so you can tell "not delegated by Hint" (fix: App Settings toggle) apart from "user denied the prompt" (fix: browser site settings); both throw the same `NotAllowedError`. Current iOS honors the delegation (verified in iOS Safari); older iOS versions may block getUserMedia in cross-origin iframes, so a `<input type="file" accept="image/*" capture="environment">` fallback is still worth shipping.
 
-> **`core_page` sidebar icon — DO NOT reuse the listing icon.** The listing icon (`product.icon`, set in Step 6) is a filled brand mark for the marketplace tile. The sidebar icon is an outlined Material-Symbols-style glyph that lives next to Patients / Employers / Reports / Admin in the practice's left nav and adapts to Hint's hover / selected states. Two distinct assets — reusing the listing icon produces a saturated brand-color block that fights every other nav item. Always PATCH a Material Symbols **Outlined** glyph at weight 400 (fetched from `raw.githubusercontent.com/google/material-design-icons`) with `height` / `width` / `fill` attributes stripped — see the curl above for the one-liner. Outlined is specific to this sidebar glyph; icons drawn inside the app's own UI use Material Symbols Rounded ([`_common/brand-styles.md`](../_common/brand-styles.md#icons)). Full picker + cleanup rule + verification steps in [`_common/sidebar-icons.md`](../_common/sidebar-icons.md). The full asset guideline is documented at <https://developers.hint.com/docs/partner-asset-guidelines> (bullet 1 = listing, bullet 3 = sidebar). The `core_page_icon_label` shows as a tooltip on desktop and visible text on mobile sidebars — keep it ≤14 chars.
+> **`core_page` sidebar icon — DO NOT reuse the listing icon.** The listing icon (`product.icon`, set in Step 6) is a filled brand mark for the marketplace tile. The sidebar icon is an outlined Material-Symbols-style glyph that lives next to Patients / Employers / Reports / Admin in the practice's left nav and adapts to Hint's hover / selected states. Two distinct assets — reusing the listing icon produces a saturated brand-color block that fights every other nav item. Always PATCH a Material Symbols **Outlined** glyph at weight 400 (fetched from `raw.githubusercontent.com/google/material-design-icons`) with `height` / `width` / `fill` attributes stripped — see the curl above for the one-liner. Icons drawn inside the app's own UI come from the same Outlined set ([`_common/brand-styles.md`](../_common/brand-styles.md#icons)). Full picker + cleanup rule + verification steps in [`_common/sidebar-icons.md`](../_common/sidebar-icons.md). The full asset guideline is documented at <https://developers.hint.com/docs/partner-asset-guidelines> (bullet 1 = listing, bullet 3 = sidebar). The `core_page_icon_label` shows as a tooltip on desktop and visible text on mobile sidebars — keep it ≤14 chars.
 
 ## Step 6: Configure the Marketplace Listing
 
@@ -342,7 +376,7 @@ curl -s -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID" \
   -H "Content-Type: application/json" \
   -d "{
     \"product\": {
-      \"name\": \"<the app name the user gave in question 1>\",
+      \"name\": \"<the app name the user gave when describing the app>\",
       \"summary\": \"<a 1-line tagline ≤9 words / ≤60 chars; marketplace cards truncate longer values>\",
       \"built_by_name\": \"<partner display name, e.g. the partner's company name>\",
       \"built_by_url\": \"<partner website, optional>\",
@@ -351,7 +385,7 @@ curl -s -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID" \
   }"
 ```
 
-These 5 fields cover the listing card. **Overview, Highlights, Testimonials, Categories, Links, and Preconditions are also partner-settable** via their own per-section endpoints — use the [`fill-listing`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/fill-listing/SKILL.md) skill for the guided workflow, or hit them directly at `/api/partner/products/$PRODUCT_ID/{overview|highlights|testimonials|links|preconditions}` (and `/api/partner/products/$PRODUCT_ID/categories`). Pricing and install Requirements are NOT partner-settable — those are hinter-curated decisions; email [devsupport@hint.com](mailto:devsupport@hint.com) to change them.
+These 5 fields cover the listing card. **Overview, Highlights, Testimonials, Categories, Links, and Preconditions are also partner-settable** via their own per-section endpoints — use the [`fill-listing`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/fill-listing/SKILL.md) skill for the guided workflow, or hit them directly at `/api/partner/products/$PRODUCT_ID/{overview|highlights|testimonials|links|preconditions}` (and `/api/partner/products/$PRODUCT_ID/categories`). Pricing and install Requirements are NOT partner-settable — those are hinter-curated decisions; email [devsupport@hint.com](mailto:devsupport@hint.com) to change them. For a brand-new app, [Step 8](#step-8-fill-in-the-listing) fills in those sections once the app works.
 
 Beyond the listing, the same `PATCH /api/partner/products/$PRODUCT_ID` accepts `default_charge_category_type` — the **default charge category** applied to the product's patient charges when a charge doesn't specify its own. It must be one of the default charge category types (`memberships`, `labs`, `medications`, `vitamins_and_supplements`, `vaccines`, `imaging`, `supplies_and_dme`, `retail_items`, `office_visits`, `procedures`, `fees`); send an empty value to clear it (charges then fall back to Unassigned). A charge can still override it per charge with its own `category` (by `id` or `type`).
 
@@ -376,7 +410,7 @@ Status transitions are handled by Hint admins, not partners. The relevant ones f
 
 ## Step 7: Verify & Report
 
-Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
+For a brand-new app, fill in the listing ([Step 8](#step-8-fill-in-the-listing)) before you report. Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 Test the health check:
 ```bash
@@ -412,11 +446,26 @@ Hint Marketplace App Set Up!
      inside clinical workflows when viewing a patient
 ```
 
+## Step 8: Fill In the Listing
+
+For a brand-new app, finish by drafting the rest of the marketplace listing and applying it, so the app isn't left with a bare card. Follow the [`fill-listing`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/fill-listing/SKILL.md) skill from its Step 1, with `$PRODUCT_ID` and the API key already in hand: draft each section from what the app does and from the partner's site if they give one, show the user the per-section diff, and apply what they approve. Never invent testimonials. Add what you applied to the report.
+
+Skip this step when the app already had a filled-in listing.
+
 ## Deploying Updates
 
 Before you report, if anything on Hint's side got in your way, follow [Send Hint Feedback](#send-hint-feedback) and list what you sent in the report.
 
 **Hint App Mode** — upload the new zip as a revision exactly as in [Step H5](#step-h5-deploy). A schema change is a `PATCH .../app/models/:id` with the whole new schema, made before the upload that needs it. Placed surfaces and config stay as they are.
+
+**Keep the listing in step with the app.** When a revision changes what the app does (a new feature, a new surface, a feature removed), the listing's summary, overview and highlights can go out of date. Look for the user's earlier answer about listing updates, the same way [`_common/feedback.md`](../_common/feedback.md#get-the-users-agreement) looks for a feedback answer: in this conversation, in your memory, and in the instructions you load for them. With no answer, ask once:
+
+> This update changes what the app does, so its marketplace listing may be out of date. Should I update the listing myself whenever that happens, or show you each change first?
+
+- **Update it myself:** draft the changed sections with the [`fill-listing`](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/fill-listing/SKILL.md) steps, apply them, and list what changed in your report.
+- **Show me first:** draft them the same way, show the per-section diff, and apply only what the user approves.
+
+Remember the answer where the next session finds it: in your own memory for this user (for example `Hint listing updates: automatic, 2026-12-16`) or, with no memory, in a line the user adds to their personal agent instructions. Don't put it in a file shared with their team; one person's answer doesn't cover the others. A revision that only fixes bugs doesn't touch the listing and doesn't need the question.
 
 **Self-Hosted Mode** — the partner deploys to their own infrastructure however they normally do; nothing changes on Hint's side. If the partner moves the app to a new URL, re-run the URL-registration calls from Step 5 with the updated `$APP_URL`.
 
