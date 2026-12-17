@@ -360,6 +360,12 @@ The page is plain static files from `web/dist/`, served at the app's `<ident>.hi
 - `fetch`/XHR only to the site itself and `https://api.hint.com` (plus Hint's file storage). The page cannot call third parties: do that in a function.
 - Styles from the site, `browserSources.style`, and inline styles. Fonts from the site and `browserSources.font`. Images from the site, `data:`, `blob:` and Hint's file storage. Frames only from `browserSources.frame`.
 
+**What the frame allows.** The page sits two frames deep: the Hint portal frames an embed page on `api.hint.com`, which frames the app's page. Neither frame has a `sandbox` attribute, and Hint sends no `Permissions-Policy` header for either page. Each frame's `allow` attribute lists only what the app's `browser_allow_list` names (`camera`, `microphone`, `geolocation`), and nothing when it is empty. So:
+
+- `window.print()` works. Called from the page, it prints the app's page.
+- Downloads work: a link with a `download` attribute to a `blob:` URL the page built saves the file.
+- Clipboard writes through `navigator.clipboard` are not delegated: `clipboard-write` is never in the frame's `allow`, and Chromium-based browsers refuse the Clipboard API in a cross-origin frame without it. Let the user copy instead, for example from a read-only field with its text selected.
+
 Load the SDK from the Hint API:
 
 ```html
