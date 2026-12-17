@@ -215,6 +215,50 @@ For labs, the list already returns the full lab body: `vendor_order_id`, `order`
 
 The template's `hintApi()` wrapper handles single-request retries on `429` with exponential backoff, but partners building dashboard-style apps will still need to **gate the fan-out itself**, not just per-request retries — a 100-request burst at concurrency 5 produces a 429 cascade that retries forever even if each individual retry "works". Use a simple semaphore in JS (`p-limit` or a hand-rolled `Promise.all` chunker) or equivalent in your stack.
 
+## Reading interactions
+
+`GET /api/provider/interactions` lists every type, filtered by `type`, `status`, `patient_id`, `created_at` and `updated_at`. Each row has `id`, `type`, `status`, `title`, `body`, `patient_id`, `event_timestamp`, `patient_access`, `created_at`, `updated_at` and `files`. Labs add `vendor_order_id`, `order`, `results` and `report`; `rx` and `erx` add the prescription snapshot.
+
+**Clinical notes: the list says `note`, the detail path says `clinical_note`.** Filter the list with `type=note`, and read one note at `GET /api/provider/patients/{patient_id}/interactions/clinical_note/{id}`. A note's list row carries its `title` but none of its text: `body` is `null`. The text is only on the detail response, as `text` (plain) and `formatted_text` (Markdown), next to `signed` and `author`. Reading every note's text is one detail call per note, so a Hint App function that reads a long chart spreads the work over several runs.
+
+**Vitals: the readings are in `title` only.** A `vitals` row has no measurement fields. Its `title` holds the readings as text, for example:
+
+```json
+{
+  "id": "inter-v1t4L5678aBc9",
+  "type": "vitals",
+  "status": "signed",
+  "title": "Systolic: 118, Diastolic: 76, Pulse: 72, Temp: 98.6 °F, Height: 68 in, Weight: 165 lbs",
+  "body": null,
+  "patient_id": "pat-ab12C345DeF6",
+  "event_timestamp": "2017-02-05T14:23:00Z"
+}
+```
+
+There is no detail endpoint for vitals. Treat the `title` text as a display string, not a schema: a reading that is not in it is unknown.
+
+Vitals are written with `POST /api/provider/patients/{patient_id}/interactions/vitals`, which takes these names and units under `vitals` (at least one reading; each unit is required with its reading and refused without it):
+
+| Field | Unit |
+|---|---|
+| `systolic`, `diastolic` | mmHg; each requires the other |
+| `heart_rate` | beats per minute |
+| `respiratory_rate` | breaths per minute |
+| `spo2` | percent, at most 100 |
+| `temp` + `temp_unit` | `C` or `F` |
+| `height` + `height_unit` | `INCHES` or `CM` |
+| `weight` + `weight_unit` | `POUNDS` or `KILOS` |
+| `head_circumference` + `head_circumference_unit` | `INCHES` or `CM` |
+| `bmi` | kg/m2, as sent (Hint does not compute it) |
+| `growth_percentile` | 0 to 100 |
+
+```json
+{ "interaction": { "event_timestamp": "2026-12-01T15:30:00Z",
+    "vitals": { "systolic": 118, "diastolic": 76, "weight": 165, "weight_unit": "POUNDS" } } }
+```
+
+**Scopes on a Hint App.** The list, `/api/provider/interactions`, needs `interactions:read`. Every path under `/api/provider/patients/...`, the note detail and every interaction create included, falls under the `patients` scope: reading needs `patients:read`, and creating a partner interaction or vitals needs `patients:write`, which allows every write to patients.
+
 ## Creating an interaction when the partner has several installed products
 
 `POST /api/provider/patients/{id}/interactions/partner` (and the `/interactions/lab` sibling) attributes
@@ -366,7 +410,7 @@ If any of those apply, [`_common/caching-patterns.md`](./caching-patterns.md) ha
 For surfaces that need real-time practice context (current patient, current interaction, current user), load the SDK in the embedded HTML:
 
 ```html
-<script src="$HINT_API_URL/hint-sdk.js"></script>
+<script src="$HINT_API_URL/hint-sdk.js?v=2"></script>
 <script>
   HintSDK.init(() => {
     // Ready — fields below are populated.

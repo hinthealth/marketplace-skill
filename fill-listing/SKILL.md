@@ -51,7 +51,7 @@ Ask the partner:
    ```bash
    curl -s "$HINT_API_URL/api/partner/products" -H "Authorization: Bearer $API_KEY"
    ```
-   Returns a JSON array; each element has `id` (a public id like `pp-xxxx`), `name`, `type`. Filter to `type == "app"` — listing fields below apply to app-type products. Save the product's `id` as `$PRODUCT_ID`.
+   Returns a JSON array; each element has `id` (a public id like `pp-xxxx`), `name`, `type` (`app`, `integration`, `solution` or `network`). Filter to `type == "app"` — listing fields below apply to app-type products. Save the product's `id` as `$PRODUCT_ID`.
 3. **Which sections do you want to fill?** Show the table above. Default to "all sections that are unset". The partner can opt-in/out per section.
 4. **(Optional) Marketing site URL.** If supplied, the skill fetches the page and extracts candidate content for each section (logo, summary, highlights, testimonials, links).
 5. **(Optional) Existing assets** — local file paths for any images the partner wants to upload directly (icon, overview images, highlight thumbnails, testimonial headshots).

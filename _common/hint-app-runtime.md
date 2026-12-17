@@ -64,7 +64,7 @@ The manifest is validated strictly: an unknown key anywhere is a build error, no
 | `connections` | Product slugs of other partners whose practice credential `hint.withCredentialFetch` may use. A connection's host needs no `egress` entry. See [`partner-credentials.md`](./partner-credentials.md). |
 | `config` | Config names (`[A-Z][A-Z0-9_]*`) functions may read. Values are set through the Partner API, never in the manifest. |
 | `browserSources` | `script`, `style`, `font`, `frame`: https origins (no path) the page may load from. |
-| `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. |
+| `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. `<resource>` is always the first segment after `/api/provider/`, however deep the path goes: `GET /api/provider/patients/:id/interactions/lab/:id` needs `patients:read`, and `POST /api/provider/patients/:id/interactions/partner` needs `patients:write`. Each call is checked against the scopes of the revision the run belongs to, so a scope a new revision adds applies in every installation as soon as that revision is live. The build refuses a scope no call can use, and `build_log` names it (`hintApi.scopes: "x:read" is not a scope any Provider API call a function makes can use`): `:read` needs a public Provider API GET for that resource, and `:write` any public Provider API endpoint for it. |
 | `hintApi.pageScopes` | The subset the page's own `HintSDK.api` may use; each must be in `scopes` (or be the `:read` of a declared `:write`). Absent or empty = the page has no Hint API access. See [`provider-api.md`](./provider-api.md#hintsdkapi-on-hint-apps). |
 
 ## Models and config (Partner API, partner key)
@@ -85,6 +85,8 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/models" \
         "key": ["external_id"]
       }}}'
 ```
+
+> **The page's records ignore the app's roles.** Any practice user who opens the app's page gets a session that reads and writes every model and field that is not `function_only`, from the browser console as easily as from your code. Hint does not check `partner_roles` on the page's records API. Keep patient data, and anything only some roles may see or change, in `function_only` models or fields, and reach it through `request` functions that check `ctx.user.partner_roles` first.
 
 - `name` (`[a-z][a-z0-9_]*`) never changes; it is the path segment the page uses (`/api/apps/models/<name>`).
 - Field types: `string`, `number`, `decimal`, `boolean`, `date`, `datetime`, `currency`, `enum` (needs `values`), `file` (needs `content_types` from `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `application/pdf`; optional `max_bytes`, at most 25 MB). Optional on any field: `display`, `required`, `max_length`, `function_only` (hidden from the page, visible to functions and the Partner API), `sensitive` (a hint to mask it in UIs).
@@ -262,13 +264,13 @@ Write the cursor before enqueueing, so a retried or repeated step starts where t
 
 ### What the log filters
 
-Hint stores `hint.log`'s third argument, `data`, with Hint's sensitive-parameter filter applied. A value under a key that **contains** one of these names, ignoring case, is stored as `[FILTERED]` whatever its type: a string, a number, a boolean, an object or a list.
+Hint stores `hint.log`'s third argument, `data`, with its sensitive-parameter filter applied, at every depth of the object. A key is masked when, snake_cased (`patientEmail` and `patient-email` both read as `patient_email`), it **is** one of Hint's filtered parameter names or **ends in `_` and one**. Its value is stored as `[FILTERED]` whatever its type: a string, a number, a boolean, an object or a list. A few dotted paths Hint filters on its own records, such as `app_config.value`, are masked as well, and secret config values are scrubbed from every string.
 
-`password`, `self_buy_user_id`, `name`, `email`, `dob`, `gender`, `age`, `joined_practice_date`, `lead_source`, `eligibility_start_date`, `eligibility_end_date`, `number`, `street`, `suite`, `line1`, `line2`, `city`, `state`, `zip`, `country`, `longitude`, `latitude`, `health_insurance`, `group_id`, `member_id`, `payer_id`, `content`, `stripe_token`, `ssn`, `license_no`, `drivers_license`, `recipient`
+Common filtered names: `name`, `first_name`, `last_name`, `email`, `phone_number`, `number`, `dob`, `age`, `gender`, `password`, `content`, `street`, `city`, `state`, `zip`, `country`, `member_id`, `group_id`, `ssn`, `account_number`, `recipient`.
 
-The names match inside longer keys, so `message` and `page` (they contain `age`), `has_email`, `filename`, `content_type` and `state` are all filtered. A field's `sensitive` flag plays no part in it.
+So `email`, `patient_email`, `patientEmail`, `has_dob`, `practice_name`, `firstName` and `state` are masked. A key that only contains a name somewhere else stays visible: `message`, `page`, `usage`, `stage`, `filename`, `username`, `content_type`, `zip_code` and `has_dob_check` are all logged as written. A field's `sensitive` flag plays no part in it.
 
-To keep a value you need in the log, put it under a key that contains none of these names (`note` rather than `message`, `step` rather than `state`), or write it into the message text, the second argument. The message, and the text `console.log` writes, are only scrubbed of secret config values. Never log patient data either way.
+When a key you need collides, rename it so it neither is a filtered name nor ends in `_` and one (`step` rather than `state`, `email_count` rather than `has_email`), or write the value into the message text, the second argument. The message, and the text `console.log` writes, are only scrubbed of secret config values. Never log patient data either way.
 
 ### Verify a webhook signature
 
@@ -346,9 +348,13 @@ The standard `fetch` wrapper does the base64 itself: give it a `Uint8Array` or `
 
 Outside rate limits do not apply to `hint.api` inside a function; the per-run caps do.
 
+**The 5 MB cap is on each answer Hint hands back**, counted as the bytes of its JSON: one `hint.api`, `hint.api.response` or `hint.partnerApi` call, each page that `hint.api.list` or `hint.partnerApi.list` fetches, and every `hint.data` call, `list` included. Each record staying under 64 KB does not keep a list under it: a `hint.data` list of 1,000 large records can pass 5 MB. Past the cap, the call rejects with a plain `Error` that has no `code` (not a `HintApiError` or `HintDataError`): `hint.data: the response is over 5 MB`, and the same with `hint.api:` or `hint.partnerApi:`. Uncaught, it ends the run `error` with that message. Ask for fewer rows at a time (a lower `limit`, then the next `offset`) when records or rows are large.
+
 ### Retries
 
 A background run that ends `error`, `timeout` or `oom` is retried as a new run with `ctx.attempt` one higher, after 30 s, 2 min, 10 min and 30 min (5 attempts in all). `egress_denied` and `rejected` runs are not retried, nor is a run whose `hint.api` found the installation's key deactivated (the practice uninstalled). Request runs are never retried. Write background functions so a retry is harmless: create with the model's `key` and treat `'conflict'` as done.
+
+A background run waits in a queue, and a retry can wait up to 30 minutes, so it runs the revision that is live when it starts, not the one that was live when it was queued. Code that a new revision changes reaches already-queued runs and retries too.
 
 ## The page
 
@@ -358,12 +364,20 @@ The page is plain static files from `web/dist/`, served at the app's `<ident>.hi
 - `fetch`/XHR only to the site itself and `https://api.hint.com` (plus Hint's file storage). The page cannot call third parties: do that in a function.
 - Styles from the site, `browserSources.style`, and inline styles. Fonts from the site and `browserSources.font`. Images from the site, `data:`, `blob:` and Hint's file storage. Frames only from `browserSources.frame`.
 
+**What the frame allows.** The page sits two frames deep: the Hint portal frames an embed page on `api.hint.com`, which frames the app's page. Neither frame has a `sandbox` attribute, and Hint sends no `Permissions-Policy` header for either page. Each frame's `allow` attribute lists only what the app's `browser_allow_list` names (`camera`, `microphone`, `geolocation`), and nothing when it is empty. So:
+
+- `window.print()` works. Called from the page, it prints the app's page.
+- Downloads work: a link with a `download` attribute to a `blob:` URL the page built saves the file.
+- Clipboard writes through `navigator.clipboard` are not delegated: `clipboard-write` is never in the frame's `allow`, and Chromium-based browsers refuse the Clipboard API in a cross-origin frame without it. Let the user copy instead, for example from a read-only field with its text selected.
+
 Load the SDK from the Hint API:
 
 ```html
-<script src="https://api.hint.com/hint-sdk.js"></script>
+<script src="https://api.hint.com/hint-sdk.js?v=2"></script>
 <script src="app.js"></script>
 ```
+
+Keep the `?v=2`. A browser can hold an older cached copy of `hint-sdk.js` that has no `HintSDK.functions`; the query string makes the SDK a different address, so that copy is never used.
 
 `HintSDK.init`, `HintSDK.user`, `HintSDK.currentPatient`, `HintSDK.interaction`, resizing and the fragment helpers work as on any app ([`provider-api.md`](./provider-api.md#hint-js-sdk)). A Hint App also gets:
 
