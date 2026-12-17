@@ -86,6 +86,8 @@ curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/models" \
       }}}'
 ```
 
+> **The page's records ignore the app's roles.** Any practice user who opens the app's page gets a session that reads and writes every model and field that is not `function_only`, from the browser console as easily as from your code. Hint does not check `partner_roles` on the page's records API. Keep patient data, and anything only some roles may see or change, in `function_only` models or fields, and reach it through `request` functions that check `ctx.user.partner_roles` first.
+
 - `name` (`[a-z][a-z0-9_]*`) never changes; it is the path segment the page uses (`/api/apps/models/<name>`).
 - Field types: `string`, `number`, `decimal`, `boolean`, `date`, `datetime`, `currency`, `enum` (needs `values`), `file` (needs `content_types` from `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `application/pdf`; optional `max_bytes`, at most 25 MB). Optional on any field: `display`, `required`, `max_length`, `function_only` (hidden from the page, visible to functions and the Partner API), `sensitive` (a hint to mask it in UIs).
 - **A record's whole `data` is at most 64 KB** (65,536 bytes), measured as JSON across all its fields together, after the write is merged into what the record already holds. A write past it is refused as `'invalid'` with `data: is larger than 65536 bytes`. A `string` field has no length cap of its own: without `max_length` it can take up to what is left of the 64 KB. `max_length` caps its characters. Split larger content across several records.
