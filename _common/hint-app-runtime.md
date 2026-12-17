@@ -354,6 +354,8 @@ Outside rate limits do not apply to `hint.api` inside a function; the per-run ca
 
 A background run that ends `error`, `timeout` or `oom` is retried as a new run with `ctx.attempt` one higher, after 30 s, 2 min, 10 min and 30 min (5 attempts in all). `egress_denied` and `rejected` runs are not retried, nor is a run whose `hint.api` found the installation's key deactivated (the practice uninstalled). Request runs are never retried. Write background functions so a retry is harmless: create with the model's `key` and treat `'conflict'` as done.
 
+A background run waits in a queue, and a retry can wait up to 30 minutes, so it runs the revision that is live when it starts, not the one that was live when it was queued. Code that a new revision changes reaches already-queued runs and retries too.
+
 ## The page
 
 The page is plain static files from `web/dist/`, served at the app's `<ident>.hintapps.com` site and embedded by Hint in a frame. Hint sets its Content-Security-Policy from the manifest on every deploy:
