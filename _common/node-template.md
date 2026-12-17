@@ -522,7 +522,7 @@ function renderCorePage(sessionKey, session) {
       </p>
     `}
   </div>
-  <script src="${HINT_API_URL}/hint-sdk.js"></script>
+  <script src="${HINT_API_URL}/hint-sdk.js?v=2"></script>
   <script>
     const SESSION_KEY = '${sessionKey || ''}';
     const CONNECTING = ${connecting};
@@ -575,7 +575,7 @@ function renderClinicalInteraction(sessionKey, session) {
       ${session ? '<p>User: ' + (session.user_data?.user?.email || 'Unknown') + ' | Practice: ' + (session.user_data?.practice?.name || 'Unknown') + '</p>' : ''}
     </div>
   </div>
-  <script src="${HINT_API_URL}/hint-sdk.js"></script>
+  <script src="${HINT_API_URL}/hint-sdk.js?v=2"></script>
   <script>
     const SESSION_KEY = '${sessionKey || ''}';
     function updatePatient(patient) {
@@ -624,7 +624,7 @@ function renderSettings(sessionKey, session) {
   <div class="info">
     ${session ? '<p>Practice: ' + (session.user_data?.practice?.name || 'Unknown') + '</p>' : ''}
   </div>
-  <script src="${HINT_API_URL}/hint-sdk.js"></script>
+  <script src="${HINT_API_URL}/hint-sdk.js?v=2"></script>
 </body>
 </html>`;
 }

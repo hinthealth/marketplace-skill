@@ -371,9 +371,11 @@ The page is plain static files from `web/dist/`, served at the app's `<ident>.hi
 Load the SDK from the Hint API:
 
 ```html
-<script src="https://api.hint.com/hint-sdk.js"></script>
+<script src="https://api.hint.com/hint-sdk.js?v=2"></script>
 <script src="app.js"></script>
 ```
+
+Keep the `?v=2`. A browser can hold an older cached copy of `hint-sdk.js` that has no `HintSDK.functions`; the query string makes the SDK a different address, so that copy is never used.
 
 `HintSDK.init`, `HintSDK.user`, `HintSDK.currentPatient`, `HintSDK.interaction`, resizing and the fragment helpers work as on any app ([`provider-api.md`](./provider-api.md#hint-js-sdk)). A Hint App also gets:
 

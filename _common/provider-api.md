@@ -410,7 +410,7 @@ If any of those apply, [`_common/caching-patterns.md`](./caching-patterns.md) ha
 For surfaces that need real-time practice context (current patient, current interaction, current user), load the SDK in the embedded HTML:
 
 ```html
-<script src="$HINT_API_URL/hint-sdk.js"></script>
+<script src="$HINT_API_URL/hint-sdk.js?v=2"></script>
 <script>
   HintSDK.init(() => {
     // Ready — fields below are populated.
