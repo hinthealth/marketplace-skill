@@ -142,7 +142,7 @@ curl -s -X POST "$HINT_API_URL/api/partner/products" \
 
 Save the returned `id` as `$PRODUCT_ID`. The `slug` and `type` are only settable here at creation. Afterwards nothing the partner has changes them — not the API, not the Partner Portal — only Hint support does.
 
-From the product row, also check `type` — should be `app` for marketplace apps. If the field is missing or not `app`, treat that as "not yet configured": ask the partner to confirm with Hint support that their product has been set up as an app-type, then continue. Don't hard-fail; an absent/wrong type is a setup-state quirk, not an immediate error.
+From the product row, also check `type`. Every product endpoint returns it, as `app`, `integration`, `solution` or `network`, and a marketplace app needs `app`. If it is anything else, treat that as "not yet configured": ask the partner to confirm with Hint support that their product has been set up as an app-type, then continue. Don't hard-fail; a wrong type is a setup-state quirk, not an immediate error.
 
 If POST/PATCH calls later return "Partner product type must be app", that's the firm rejection — at that point the product type genuinely needs admin attention before deploying. **On a practice-initiated start, the practice can't fix this themselves** — point them at [devsupport@hint.com](mailto:devsupport@hint.com).
 
