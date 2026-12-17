@@ -346,6 +346,8 @@ The standard `fetch` wrapper does the base64 itself: give it a `Uint8Array` or `
 
 Outside rate limits do not apply to `hint.api` inside a function; the per-run caps do.
 
+**The 5 MB cap is on each answer Hint hands back**, counted as the bytes of its JSON: one `hint.api`, `hint.api.response` or `hint.partnerApi` call, each page that `hint.api.list` or `hint.partnerApi.list` fetches, and every `hint.data` call, `list` included. Each record staying under 64 KB does not keep a list under it: a `hint.data` list of 1,000 large records can pass 5 MB. Past the cap, the call rejects with a plain `Error` that has no `code` (not a `HintApiError` or `HintDataError`): `hint.data: the response is over 5 MB`, and the same with `hint.api:` or `hint.partnerApi:`. Uncaught, it ends the run `error` with that message. Ask for fewer rows at a time (a lower `limit`, then the next `offset`) when records or rows are large.
+
 ### Retries
 
 A background run that ends `error`, `timeout` or `oom` is retried as a new run with `ctx.attempt` one higher, after 30 s, 2 min, 10 min and 30 min (5 attempts in all). `egress_denied` and `rejected` runs are not retried, nor is a run whose `hint.api` found the installation's key deactivated (the practice uninstalled). Request runs are never retried. Write background functions so a retry is harmless: create with the model's `key` and treat `'conflict'` as done.
