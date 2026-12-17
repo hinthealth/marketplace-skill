@@ -264,13 +264,13 @@ Write the cursor before enqueueing, so a retried or repeated step starts where t
 
 ### What the log filters
 
-Hint stores `hint.log`'s third argument, `data`, with Hint's sensitive-parameter filter applied. A value under a key that **contains** one of these names, ignoring case, is stored as `[FILTERED]` whatever its type: a string, a number, a boolean, an object or a list.
+Hint stores `hint.log`'s third argument, `data`, with its sensitive-parameter filter applied, at every depth of the object. A key is masked when, snake_cased (`patientEmail` and `patient-email` both read as `patient_email`), it **is** one of Hint's filtered parameter names or **ends in `_` and one**. Its value is stored as `[FILTERED]` whatever its type: a string, a number, a boolean, an object or a list. A few dotted paths Hint filters on its own records, such as `app_config.value`, are masked as well, and secret config values are scrubbed from every string.
 
-`password`, `self_buy_user_id`, `name`, `email`, `dob`, `gender`, `age`, `joined_practice_date`, `lead_source`, `eligibility_start_date`, `eligibility_end_date`, `number`, `street`, `suite`, `line1`, `line2`, `city`, `state`, `zip`, `country`, `longitude`, `latitude`, `health_insurance`, `group_id`, `member_id`, `payer_id`, `content`, `stripe_token`, `ssn`, `license_no`, `drivers_license`, `recipient`
+Common filtered names: `name`, `first_name`, `last_name`, `email`, `phone_number`, `number`, `dob`, `age`, `gender`, `password`, `content`, `street`, `city`, `state`, `zip`, `country`, `member_id`, `group_id`, `ssn`, `account_number`, `recipient`.
 
-The names match inside longer keys, so `message` and `page` (they contain `age`), `has_email`, `filename`, `content_type` and `state` are all filtered. A field's `sensitive` flag plays no part in it.
+So `email`, `patient_email`, `patientEmail`, `has_dob`, `practice_name`, `firstName` and `state` are masked. A key that only contains a name somewhere else stays visible: `message`, `page`, `usage`, `stage`, `filename`, `username`, `content_type`, `zip_code` and `has_dob_check` are all logged as written. A field's `sensitive` flag plays no part in it.
 
-To keep a value you need in the log, put it under a key that contains none of these names (`note` rather than `message`, `step` rather than `state`), or write it into the message text, the second argument. The message, and the text `console.log` writes, are only scrubbed of secret config values. Never log patient data either way.
+When a key you need collides, rename it so it neither is a filtered name nor ends in `_` and one (`step` rather than `state`, `email_count` rather than `has_email`), or write the value into the message text, the second argument. The message, and the text `console.log` writes, are only scrubbed of secret config values. Never log patient data either way.
 
 ### Verify a webhook signature
 
