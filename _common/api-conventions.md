@@ -100,7 +100,12 @@ curl -X POST "$HINT_API_URL/api/partner/webhook_endpoints" \
   -d '{"webhook_url": "https://yourapp.example.com/hint/events"}'
 ```
 
-There is **no per-endpoint event filter today** — a registered endpoint receives every event the partner's integrations emit. The endpoint should ignore event types it doesn't care about.
+**Configure subscriptions on the backend.** In sandbox, select all available event types to see what Hint sends. Before going live, subscribe only to the event types your app uses. If unwanted events arrive, remove them from your backend's subscriptions. The selection applies to all of that backend's webhook endpoints.
+
+- **Partner Portal:** Open **Webhooks → Settings**, select your backend if you have more than one, and open **Listened Events**. Select **All** in sandbox. In production, select **None** to clear listed events, select the events your app uses, and click **Save**.
+- **API:** With your partner API key, call [Update Partner Backend](https://developers.hint.com/reference/backendupdatebackend) (`PATCH /api/partner/backends/{id}`) with the complete `listened_events` list to keep, for example `{"listened_events":["patient.created","membership.updated"]}`. This replaces the current list. Replace `*` or a resource wildcard such as `patient.*` with individual event types to stop receiving an event covered by the wildcard.
+
+See [Configure webhook subscriptions](https://developers.hint.com/reference/webhooks#configure-webhook-subscriptions).
 
 **Discover which event types fire:**
 
@@ -109,7 +114,9 @@ curl "$HINT_API_URL/api/partner/webhook_events" \
   -H "Authorization: Bearer $HINT_API_KEY"
 ```
 
-Returns a flat array of `resource.action` strings (e.g. `["company.created", "customer_invoice.paid", "patient.inactive", ...]`) scoped to the partner's pinned API version, and it matches what delivery will actually send. Use this list to know what event types your handler may see. New `resource.action` pairs may be added without an API version bump — implementations should `default:` ignore unknown types rather than reject. Retiring a pair does take a version bump: `integration.activated` and `integration.deactivated` were retired in `2026-07-01`, so handle `installation.activated` / `installation.deactivated` instead — one per practice install rather than one for the whole integration.
+Returns a flat array of `resource.action` strings available for the partner's pinned API version. The backend's subscriptions determine which event types its endpoints receive. New event types can be added without a new API version. The registry also includes `practice.destroyed`, which is never sent (see below).
+
+Starting with `2026-07-01`, use `installation.activated` and `installation.deactivated` for each practice install. Earlier versions use `integration.activated` and `integration.deactivated` for the shared integration.
 
 **Payload shape** delivered to `webhook_url`:
 
@@ -124,6 +131,29 @@ Returns a flat array of `resource.action` strings (e.g. `["company.created", "cu
 ```
 
 The `object` field carries the resource snapshot — its shape matches the corresponding `GET /api/provider/<resource>/:id` response, so client code that already parses that endpoint can reuse the same field accessors.
+
+For these types, `object` matches the response named here:
+
+| Types | `object` matches | Sent when |
+|---|---|---|
+| `user.created` / `.updated` / `.destroyed` | One row of `GET /api/provider/users`. `product_users` has one entry for each product your partner account owns that the user belongs to, with the user's roles in it, and on `destroyed` no longer includes the practice the user left, so it is usually empty. | `created`: a user joins the practice. `updated`: the user's email, name or phones change, or the user is added to your app, removed from it, given access when the practice installs it, or has their roles in it changed. A role change in another partner's product sends `updated` too, so an `updated` can carry no visible change. `destroyed`: the user leaves the practice. |
+| `plan.created` / `.updated` / `.destroyed` | One row of `GET /api/provider/plans`: `id`, `name`, `plan_type`. | Sent for the plan types that list returns (`retail`, `company`, `sponsor_fixed_fee`). Creating a plan of one of these types, or moving a plan's type into them, sends `created`; moving it out sends `destroyed`. `updated` is sent when `name` or `plan_type` changes. Deleting a plan sends `destroyed`. |
+| `lead_source.created` / `.updated` / `.destroyed` | One row of `GET /api/provider/lead_sources`. | `updated` is sent when the name changes. Deleting a lead source sends `destroyed`. |
+| `membership_member.created` / `.updated` / `.destroyed` | `GET /api/provider/memberships/:id/members/:id`. The object carries no membership id. | A member is added to a membership, changed, ended (`updated`, with its `end_date`) or removed. Deleting a membership sends `destroyed` for each member. A patient removed before being billed and added back is a new member with a new `id`; a billed member is ended rather than removed, so its `id` gets `updated`. |
+| `sponsorship.created` / `.updated` / `.destroyed` | `GET /api/provider/companies/:id/sponsorships/:id`. The object carries `family` and no company id. | `created`: a sponsorship is added through `POST /api/provider/companies/:id/sponsorships`. `updated`: its type, external id or eligibility changes (an employer eligibility file upload sends it only when a row changes the type or external id, or makes the sponsorship ineligible or eligible); its family changes, for example approved, denied, or made ineligible or eligible; or its employer is deactivated or reactivated. A family or employer change sends one event per sponsorship, a few minutes after the change. `destroyed`: one per deleted sponsorship. Deleting a family, or deleting its subscriber through `DELETE /api/provider/companies/:id/sponsorships/:id`, deletes every sponsorship in the family, and each sends one. |
+
+Some member changes arrive only as `membership.*`: enrollment through online signup or an employer, a member added through the patient portal's add-member form, members of a membership synced through a network, and any change to a member's status, rate or end date that comes only from its membership changing, such as cancelling or restarting the whole membership, a plan change that remaps special rates, or a scheduled plan change taking effect. Re-read the members on a `membership.*` event when the app needs every change. A membership bought at patient portal checkout does send `membership_member.created`.
+
+A sponsorship's `eligible_to_enroll` can flip at midnight Pacific with no event, when a stored eligibility end date arrives ([`provider-api-fields.md` § Sponsorship](./provider-api-fields.md#sponsorship--get-providercompaniescompany_idsponsorships)).
+
+**More changes that send an existing type:**
+
+- `location.updated` when the practice address changes (the practice's business location shares it), and for each location in a group when the group is renamed.
+- `practitioner.updated` when the practitioner's locations change: a location linked, unlinked or deleted. The object's `locations` lists the current set.
+- `practice.updated` when the practice's Clinical fax changes. The fax is in `phones` with `type: "fax"`.
+- `practice.deactivated` when the practice is deactivated, including to the integrations that deactivation switches off. `practice.destroyed` is in the event list and is never sent: deleting a practice deactivates it first, so handle `practice.deactivated`.
+
+**Deleted records.** Delivery order is not guaranteed. An `*.updated` whose record is deleted before Hint sends it is still delivered, and it can arrive after the record's `*.destroyed`, so ignore an `*.updated` for a record the app has already removed. Not every deletion sends a `*.destroyed`: a practice sends `practice.deactivated` instead (above), and merging two patients who are both sponsored by the same employer, or Hint support ending memberships in bulk and removing their employer details, can delete sponsorships without a `sponsorship.destroyed`. A `sponsorship.destroyed` sent because its family was deleted, or a `sponsorship.updated` delivered after that delete, carries `family` as `null`, so decode it as nullable, and `is_subscriber` and `eligible_to_enroll` as `false`. Its eligibility dates are the sponsorship's own, without the family's.
 
 **Signature verification.** Each request carries an `X-Hint-Signature: sha256=<hmac>` header — HMAC-SHA256 of the raw request body, keyed by the backend's webhook signature key (Partner Portal → Webhook Settings → Webhooks Signature Key, the value the app reads as `HINT_WEBHOOK_SECRET`). Compute the expected signature on receipt and reject mismatches. [`node-template.md`](./node-template.md) ships a Node implementation that wires this up correctly.
 
