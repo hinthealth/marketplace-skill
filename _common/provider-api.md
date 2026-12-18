@@ -321,7 +321,8 @@ DELETE /api/provider/patients/{patient_id}/notes/{id}   → 204
 
 - **The list holds everyone's notes**, not only yours: users and other partners add them too (Hint staff appear as `System Admin`). `created_by.type` is `user` or `partner`. To find your own, keep the `id` of each note you create, or match `created_by.id` to your partner ID (`HINT_PARTNER_ID` on a self-hosted app).
 - **You can change or delete only what you created.** Changing the `content` of another creator's note returns `400`, and deleting it returns `403`.
-- **There is no `updated_at` filter.** The list pages with `limit` and `offset`, so page the whole list to sync.
+- **There is no `updated_at` filter.** The list pages with `limit` and `offset`, so page the whole list to sync, or follow the webhooks below.
+- **Webhooks: `note.created`, `note.updated`, `note.destroyed`.** The `object` is the note above. They are sent only for patient notes, never for a prospect's or an account-only customer's. `note.updated` is sent when `content` or `flagged` changes. Your own `PATCH` does not send `note.updated` back to you, but your own creates and deletes do send `note.created` and `note.destroyed`. Notes that move to a patient when a prospect is converted or merged send no event, so re-list that patient's notes after a `prospect.updated` with `status: "converted"`.
 - **Only patient notes are available.** The notes on companies and prospects are not on the Provider API.
 - **Writes need a writable key.** A read-only key can list and show notes; creating, updating or deleting one returns `403`.
 - **On a Hint App, notes fall under the `patients` scope.** Their path starts with `/api/provider/patients`, so reading them needs `patients:read` and writing them needs `patients:write`, which allows every write to patients.
