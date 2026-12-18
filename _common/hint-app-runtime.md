@@ -491,7 +491,7 @@ Sending an `..._icon_url` field instead of `..._icon` does nothing: the request 
 
 ### Install
 
-A practice installs the app from the marketplace as usual. Hint connects the installation itself: there is no handshake, redirect, `/hint/connect/:code` or practice API key. The app is ready in that practice as soon as the install finishes. In a sandbox, install it in two practices: a Hint App must work unchanged for any practice.
+A practice installs the app from the marketplace as usual. Hint connects the installation itself: there is no handshake, redirect, `/hint/connect/:code` or practice API key. The product's backend still needs `auth_type: "automatic_headless"`, with no `redirect_url`, so the install completes as a headless activation and Hint follows the product's `post_activation_action` to the app's core page ([how](../create-app/SKILL.md#step-h6-place-the-surfaces)). The app is ready in that practice as soon as the install finishes. In a sandbox, install it in two practices: a Hint App must work unchanged for any practice.
 
 ## Debugging
 
