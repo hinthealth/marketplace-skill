@@ -125,7 +125,7 @@ When the user is updating the app a product already holds, use that product and 
 **If the partner has no product yet, or the new app needs its own**, create one with `POST /api/partner/products`, here in Step 1, before any code is written. A partner may hold more than one product only once Hint support allows it (`allow_multiple_products`); until then, a second create is refused with "Partner already has a product". If that happens, stop and tell the user: they email [devsupport@hint.com](mailto:devsupport@hint.com) with the partner's `ptr-…` id, and you continue once it is allowed. Every product attaches to exactly one of the partner's backends, and the create payload decides which:
 
 - **One backend (the common case):** omit both `backend` and `create_new_backend`. The API attaches the partner's default backend.
-- **A Hint App next to a self-hosted app:** pass `create_new_backend: true` when the backend you would otherwise get already serves a self-hosted app (a product whose app has `runtime: "server"` points at it through `partner_backend.id`). A backend holds the practice connections and the webhook endpoints that its products share, so a Hint App on the self-hosted app's backend would share them with that app's server. A Hint App doesn't use a backend's connection settings, so a fresh one costs nothing.
+- **A Hint App next to a self-hosted app:** pass `create_new_backend: true` when the backend you would otherwise get already serves a self-hosted app (a product whose app has `runtime: "server"` points at it through `partner_backend.id`). A backend holds the practice connections and the webhook endpoints that its products share, so a Hint App on the self-hosted app's backend would share them with that app's server. A Hint App sets its backend to headless activation (Step H6), a setting the self-hosted app's server would then have to answer, so it needs a backend of its own; a fresh one costs nothing.
 - **The partner has more than one backend:** the API won't guess — omitting both is rejected with a 422. List the backends first (`GET /api/partner/backends`), then pass either `backend: "pbnd-XXXXXXXXXX"` to reuse a specific existing one, or `create_new_backend: true` to mint a fresh backend for this product. Confirm the choice with the user; for an additional product that should stay isolated, default to `create_new_backend: true` and reuse only when the user says it shares an existing backend.
 - **Never send both** `backend` and `create_new_backend` — that's a 422.
 
@@ -207,7 +207,23 @@ Zip the folder with `hint.app.json` at the root and upload it as a revision, the
 
 ## Step H6: Place the surfaces
 
-Place each surface the manifest declares with `POST .../app/surfaces`, after the first upload and **without `source_url`** ([Place the surfaces](../_common/hint-app-runtime.md#place-the-surfaces)). The rest of Step 5's surface guidance still applies: the `core_page` sidebar icon and label, `interaction_type` and titles for `clinical_interaction`, `settings_label`, `browser_allow_list` on the app for camera, microphone or geolocation, and `post_activation_action: "redirect_to_core_page_surface"` on the product when the app has a `core_page`. Skip Step 5's `auth_type`, `redirect_url` and handshake URL: a Hint App has none.
+Place each surface the manifest declares with `POST .../app/surfaces`, after the first upload and **without `source_url`** ([Place the surfaces](../_common/hint-app-runtime.md#place-the-surfaces)). The rest of Step 5's surface guidance still applies: the `core_page` sidebar icon and label, `interaction_type` and titles for `clinical_interaction`, `settings_label`, `browser_allow_list` on the app for camera, microphone or geolocation, and `post_activation_action: "redirect_to_core_page_surface"` on the product when the app has a `core_page`. Skip Step 5's `redirect_url` and handshake URL: a Hint App has neither, because Hint connects each installation itself.
+
+Set the product's backend to headless activation. A backend's `auth_type` starts as `manual`, and Hint follows `post_activation_action` after an install only when the backend is `automatic_headless`; on any other type the practice stays on the marketplace page instead of landing on the app's core page. Set it whether or not the app has a `core_page`, so the install completes the same way in every case.
+
+The backend is the one in the product row's `partner_backend.id` (Step 1). Change it only when it serves Hint Apps alone: if another product on that backend has an app with `runtime: "server"` (`GET /api/partner/products` lists each product's `partner_backend.id`, and `GET /api/partner/products/$ID/app` its runtime), don't touch it. Stop and tell the user that the Hint App shares a backend with a self-hosted app, and that it needs a product on a backend of its own (Step 1). Otherwise send `auth_type` alone, with no `redirect_url`:
+
+```bash
+BACKEND_ID=$(curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID" \
+  -H "Authorization: Bearer $API_KEY" | jq -r .partner_backend.id)
+
+curl -s -X PATCH "$HINT_API_URL/api/partner/backends/$BACKEND_ID" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"backend": {"auth_type": "automatic_headless"}}'
+```
+
+The response is the backend; check that `auth_type` reads `automatic_headless`.
 
 Then continue with **Step 6: Configure the Marketplace Listing**.
 
@@ -474,7 +490,7 @@ Remember the answer where the next session finds it: in your own memory for this
 Each Hint App revision retains the zip the partner uploaded, so partners can pull it back later — useful when the local copy is lost, when auditing what's actually running in production, or as the starting point for a rollback (download an older revision, then re-upload it to redeploy).
 
 ```bash
-# 1. Ask the API for a short-lived download URL (valid 30 minutes).
+# 1. Ask the API for a short-lived download URL (valid 5 minutes).
 DL=$(curl -s "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/revisions/$REV_ID/download_url" \
   -H "Authorization: Bearer $API_KEY" | jq -r .url)
 
