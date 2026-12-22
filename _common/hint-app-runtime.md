@@ -383,8 +383,8 @@ Keep the `?v=2`. A browser can hold an older cached copy of `hint-sdk.js` that h
 
 | Call | What it does |
 |---|---|
-| `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504), never started (503) or could not be run (502, "The function could not be run": try again). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired) or after 60 s. A 429 is retried for you. |
-| `HintSDK.api(method, path, params)` · `.response` · `.list` | `/api/provider/*` from a practice page, as the pane's session, within `hintApi.pageScopes`. Same contract as `hint.api`; rejects with `HintSDK.ApiError`. |
+| `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504), never started (503) or could not be run (502, "The function could not be run": try again). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired; 401: the page's token was refused, see [Refused page calls](#refused-page-calls)) or after 60 s. A 429 is retried for you. |
+| `HintSDK.api(method, path, params)` · `.response` · `.list` | `/api/provider/*` from a practice page, as the pane's session, within `hintApi.pageScopes`. Same contract as `hint.api`; rejects with `HintSDK.ApiError` (`status`, `code`, `body`, `requestId`). |
 | `HintSDK.partnerApi(method, path, params)` · `.response` · `.list` | The public Partner API from the `partner_admin` page, as the user who opened it. |
 
 Each of these rejects at once with `code: 'not_hosted_by_hint'` on a page Hint does not host (local files, another server).
@@ -419,6 +419,20 @@ const session = await fetch('https://api.hint.com/api/apps/session', {
 ```
 
 `GET /api/apps/session` answers `{ id, surface, scope, app, user, practice, integration, installation, product, access_context, browser_allow_list }`, plus `patient` on clinical surfaces and `interaction` on a clinical interaction. Several surfaces can share one page; branch on `surface`. On `partner_admin` it answers `partner` instead of `practice`, `integration` and `installation` (see below). The token works while the portal session that opened the pane is active and the pane was used in the last 8 hours; reloading the pane issues a new one. Never store or log it.
+
+#### Refused page calls
+
+Hint checks the token before anything runs. When it refuses the token, every `/api/apps/*` call answers 401 with `{ "status": 401, "code": "app_session_<reason>", "message": "…" }` and a `WWW-Authenticate: Bearer realm="hint", error="invalid_token", error_description="…"` header. `HintSDK.FunctionError` and `HintSDK.ApiError` carry the same `code`. Tell the user what to do:
+
+| `code` | Why | What to do |
+|---|---|---|
+| `app_session_idle_expired` | The pane went unused for 8 hours. | Reopen the pane. |
+| `app_session_portal_session_ended` | The user's Hint session ended (signed out or expired). | Sign in again and reopen the pane. |
+| `app_session_session_not_open` | The token is not for an open pane of this app. | Reopen the pane. |
+| `app_session_surface_removed` | The partner removed the surface the pane was opened from. | Place the surface again; then reopen the pane. |
+| `app_session_left_partner` | On the `partner_admin` page: the user no longer belongs to the partner. | Nothing on the page; a partner user must open it. |
+
+A 401 with no body and no `code` means the token is not one Hint issued: the fragment is missing or was changed. A practice page whose installation was removed gets 403 "The app is not installed for this practice" from the calls that act as the installation; reinstall the app. Hint refuses these calls before a run starts, so none of them appears in the invocations list.
 
 ### The page's records API
 
@@ -495,6 +509,6 @@ A practice installs the app from the marketplace as usual. Hint connects the ins
 
 ## Debugging
 
-`GET /api/partner/products/$PRODUCT_ID/app/invocations` lists runs, newest first (`function_name`, `status`, `trigger`, `limit` ≤ 100, `offset` filters). Each run has `function_name`, `trigger`, `scope`, `status` (`queued`, `running`, `ok`, `error`, `timeout`, `oom`, `egress_denied`, `rejected`), `attempt`, `started_at`, `duration_ms`, `memory_peak_bytes`, `outbound_calls`, `api_calls`, `partner_api_calls`, `error_message` (the thrown message and its JavaScript stack), `log` and `installation` (null for partner-scope runs). `GET .../app/invocations/:id` shows one. The function's `ctx.invocationId` is the run's id, so log it with anything you report.
+`GET /api/partner/products/$PRODUCT_ID/app/invocations` lists runs, newest first (`function_name`, `status`, `trigger`, `sandbox`, `limit` ≤ 100, `offset` filters). A live partner key lists the runs in the partner's sandbox practices too; `sandbox=true` or `sandbox=false` keeps one kind. A sandbox key lists sandbox runs alone. Each run has `function_name`, `trigger`, `scope`, `status` (`queued`, `running`, `ok`, `error`, `timeout`, `oom`, `egress_denied`, `rejected`), `attempt`, `started_at`, `duration_ms`, `memory_peak_bytes`, `outbound_calls`, `api_calls`, `partner_api_calls`, `error_message` (the thrown message and its JavaScript stack), `log`, `sandbox` (true for a run in a sandbox practice) and `installation` (null for partner-scope runs). `GET .../app/invocations/:id` shows one. The function's `ctx.invocationId` is the run's id, so log it with anything you report. A page call Hint refused before it ran is not a run and is not listed: read the 401's or 403's `code` and `message` on the page ([Refused page calls](#refused-page-calls)).
 
 There is no local mode: the page only works inside Hint, and functions run only on Hint. Develop against a sandbox partner and practice, and keep pure logic in plain modules you can unit test with any JavaScript test runner.
