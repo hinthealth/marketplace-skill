@@ -173,7 +173,7 @@ For each surface type the partner plans to register (`core_page`, `clinical_inte
 3. Renders the surface's HTML, interpolating session context.
 4. Returns it.
 
-If the partner doesn't yet know which surfaces they want, default to `core_page` and offer to add the others later.
+If the partner doesn't yet know which surfaces they want, default to `core_page` and offer to add the others later. A `clinical_interaction` surface is a tab inside a Lab Order (`lab`) or a new Rx (`erx`); never register a `general` one, and don't add calls to `POST /api/provider/patients/{id}/interactions/partner`. Partner interactions are deprecated for new apps: follow [Showing data vs. recording it](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/create-app/SKILL.md#showing-data-vs-recording-it), and confirm with the partner before the app creates any interaction.
 
 ### Env-var wiring
 

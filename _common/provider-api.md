@@ -257,11 +257,27 @@ Vitals are written with `POST /api/provider/patients/{patient_id}/interactions/v
     "vitals": { "systolic": 118, "diastolic": 76, "weight": 165, "weight_unit": "POUNDS" } } }
 ```
 
-**Scopes on a Hint App.** The list, `/api/provider/interactions`, needs `interactions:read`. Every path under `/api/provider/patients/...`, the note detail and every interaction create included, falls under the `patients` scope: reading needs `patients:read`, and creating a partner interaction or vitals needs `patients:write`, which allows every write to patients.
+**Scopes on a Hint App.** The list, `/api/provider/interactions`, needs `interactions:read`. Every path under `/api/provider/patients/...`, the note detail and every interaction create included, falls under the `patients` scope: reading needs `patients:read`, and creating any interaction needs `patients:write`, which allows every write to patients.
 
-## Creating an interaction when the partner has several installed products
+## Recording into the chart
 
-`POST /api/provider/patients/{id}/interactions/partner` (and the `/interactions/lab` sibling) attributes
+An app that records something into a patient's chart writes it as one of Hint's existing interaction types. Each one adds an entry to the patient's chart, so confirm with the builder before the app creates any.
+
+| What the app records | Endpoint |
+|---|---|
+| Lab results | `POST /api/provider/patients/{id}/interactions/lab` |
+| A file or scanned document | `POST /api/provider/patients/{id}/interactions/document` |
+| A written note | `POST /api/provider/patients/{id}/interactions/clinical_note` |
+| Vitals | `POST /api/provider/patients/{id}/interactions/vitals` ([fields](#reading-interactions)) |
+| A prescription | `POST /api/provider/patients/{id}/prescriptions` |
+
+If none of these fits, the practice asks Hint for a new interaction type. Forms are not open to partner apps. An app that only shows data creates no interactions: it uses a `clinical_chart` or `core_page` surface.
+
+**Partner interactions are deprecated for new apps.** Don't call `POST /api/provider/patients/{id}/interactions/partner` from a new app. Existing partner interactions keep working.
+
+## Creating a lab interaction when the partner has several installed products
+
+`POST /api/provider/patients/{id}/interactions/lab` (and the deprecated `/interactions/partner`) attributes
 the interaction to one of your installed products, so Hint can reopen the right app later. It works out
 which one in this order:
 
