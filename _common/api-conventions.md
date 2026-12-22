@@ -100,16 +100,18 @@ curl -X POST "$HINT_API_URL/api/partner/webhook_endpoints" \
   -d '{"webhook_url": "https://yourapp.example.com/hint/events"}'
 ```
 
-There is **no per-endpoint event filter today** — a registered endpoint receives every event the partner's integrations emit. The endpoint should ignore event types it doesn't care about.
+**Subscriptions live on the backend**, in `listened_events`, and apply to all of its webhook endpoints. A new backend starts with a default set of event types; any other type, including ones Hint adds later, arrives only after the backend subscribes to it by name.
 
-**Discover which event types fire:**
+To change the subscriptions, call `PATCH /api/partner/backends/{id}` with the complete list to keep, e.g. `{"listened_events": ["patient.created", "membership.updated"]}`. Name each type: `*` or a resource wildcard such as `patient.*` is saved as the individual types it covers at that time.
+
+**Discover the available event types:**
 
 ```bash
 curl "$HINT_API_URL/api/partner/webhook_events" \
   -H "Authorization: Bearer $HINT_API_KEY"
 ```
 
-Returns a flat array of `resource.action` strings (e.g. `["company.created", "customer_invoice.paid", "patient.inactive", ...]`) scoped to the partner's pinned API version, and it matches what delivery will actually send. Use this list to know what event types your handler may see. New `resource.action` pairs may be added without an API version bump — implementations should `default:` ignore unknown types rather than reject. Retiring a pair does take a version bump: `integration.activated` and `integration.deactivated` were retired in `2026-07-01`, so handle `installation.activated` / `installation.deactivated` instead — one per practice install rather than one for the whole integration.
+Returns a flat array of `resource.action` strings (e.g. `["company.created", "customer_invoice.paid", "patient.inactive", ...]`) scoped to the partner's pinned API version. Which of them your endpoints receive depends on the backend's `listened_events`. New `resource.action` pairs may be added to the list without an API version bump — implementations should `default:` ignore unknown types rather than reject. Retiring a pair does take a version bump: `integration.activated` and `integration.deactivated` were retired in `2026-07-01`, so handle `installation.activated` / `installation.deactivated` instead — one per practice install rather than one for the whole integration.
 
 **Payload shape** delivered to `webhook_url`:
 
