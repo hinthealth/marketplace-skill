@@ -42,6 +42,8 @@ Set `$HINT_API_URL=https://api.hint.com` (sandbox + live share the host; the api
 
 If this skill, Hint's docs, the Hint API or the Hint MCP server gets in your way (a wrong or unclear step, a response that doesn't match the docs, something Hint can't do), offer to tell Hint. Note each problem as you hit it. Just before your final report, or when you stop because you are stuck, fetch https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md and follow it. Send nothing until the user has agreed to share feedback with Hint: that file says how to ask, and they only need to agree once. If nothing got in your way, send nothing and don't ask. Never include patient information, credentials or the app's source code.
 
+At the start of a run, once you have the partner API key and only if the user has already agreed to send Hint feedback, follow [Check for answers at the start of a run](https://raw.githubusercontent.com/hinthealth/marketplace-skill/main/_common/feedback.md#check-for-answers-at-the-start-of-a-run).
+
 ## Step 1: Gather Inputs
 
 Ask the partner:
