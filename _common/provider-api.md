@@ -377,6 +377,8 @@ Both return the same element shape (`download_urls` a bare array of them, `downl
 
 **URLs are short-lived — sign at download time.** The link expires shortly after it is issued; `expires_at` carries the exact time. Call the endpoint when the user actually clicks download, then redirect to (or fetch) the returned `url` — do not cache it, store it in your DB, or precompute it during a sync.
 
+**On a Hint App, don't fetch the `url`.** Its storage is outside what the page and functions may reach. Pass the `download_url` path to `HintSDK.api.download(path)` on the page or `hint.api.download(path)` in a function, and Hint answers the file's bytes (up to 5 MB; `interactions:read`). Only the single-file `download_url` is accepted. Apps that run their own server fetch the `url` as above. Details: [`hint-app-runtime.md`](./hint-app-runtime.md#reading-chart-files).
+
 This is the mechanism behind the labs-PDF rule above: to show a patient a lab's PDF report, take that file's `id` from the interaction's `files` array and fetch its `download_url`.
 
 **Available since API version `2026-07-01`.** Clients pinned to an earlier version get `404` on both routes.
@@ -449,7 +451,7 @@ Every SDK field is fixed for the lifetime of the surface, `currentPatient` inclu
 
 ### `HintSDK.api` on Hint Apps
 
-On a Hint App, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend. The rest of a Hint App's page and function contract (`HintSDK.functions`, `hint.api` in functions, limits) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
+On a Hint App, `HintSDK.api(method, path, params)` calls the Provider API (`/api/provider/*` only) from the page, with the same contract as a function's `hint.api`. Hint runs the call as the pane's session, so no API key reaches the browser. It is not available on apps that run their own server; those call the API from their backend. `HintSDK.api.download(path)` reads a chart file's bytes ([Downloading interaction files](#downloading-interaction-files)). The rest of a Hint App's page and function contract (`HintSDK.functions`, `hint.api` in functions, limits) is in [`hint-app-runtime.md`](./hint-app-runtime.md).
 
 **The page reads what you grant it; writes belong in functions unless you opt in.** The page runs in the practice user's browser, so anyone signed in to that practice can make its calls from the console. `hint.app.json` therefore holds two lists:
 
