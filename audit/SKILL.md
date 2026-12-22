@@ -155,10 +155,12 @@ PASS: every prod URL is https. FAIL: any plain http URL in a prod column.
 Some surfaces are sensitive to misconfiguration. For each surface:
 
 - `core_page`: `source_url` should end in `/hint/core_page` (convention; not enforced).
-- `clinical_interaction`: `source_url` should end in `/hint/clinical_interaction`. Surface's `interaction_type` is `general`, `lab` or `erx` and defaults to `general` — it decides where the surface opens, not how it is filtered. FAIL on any other value: the API rejects it, so the surface cannot be edited until it is corrected. An app may hold one `clinical_interaction` surface per interaction type, so a second surface of the same type is also a FAIL.
+- `clinical_interaction`: `source_url` should end in `/hint/clinical_interaction`. Surface's `interaction_type` is `general`, `lab` or `erx` and defaults to `general` — it decides where the surface opens, not how it is filtered. FAIL on any other value: the API rejects it, so the surface cannot be edited until it is corrected. An app may hold one `clinical_interaction` surface per interaction type, so a second surface of the same type is also a FAIL. WARN on a `general` surface: it starts a partner interaction, which is deprecated for new apps. Recommend a `clinical_chart` or `core_page` surface for an app that only shows data, and an existing interaction type for one that records into the chart ([Recording into the chart](../_common/provider-api.md#recording-into-the-chart)).
 - `settings`: `source_url` should end in `/hint/settings`. Surface's `settings_label` should be set (otherwise the tab shows the app's generic name).
 
 The partner is free to host the surface at any path that returns valid HTML — the convention just makes templates and audit reports easier to read. WARN (not FAIL) on deviations.
+
+If the partner gave you the app's code, search it for `interactions/partner`. WARN on each call: partner interactions are deprecated for new apps, so the app should record into an existing interaction type instead.
 
 ### 3.8 Cross-practice tenancy probe (CRITICAL)
 
@@ -222,7 +224,7 @@ Remediation:
 - **CRITICAL** — security or functional break. App should not go live until fixed. Includes: handshake accepts unsigned requests, handshake accepts forged signatures, plain-http URLs leaking session keys, cross-practice data leak (3.8 probe fails).
 - **HIGH** — functional issue. App will fail in some real-world scenarios. Includes: surface URLs returning 404 / 5xx, missing handshake_url, missing redirect_url.
 - **MEDIUM** — quality / UX issue. App works but looks incomplete. Includes: missing partner.email, missing surface labels, partner.name placeholder text.
-- **WARN** — convention deviation. Not wrong, just unusual. Includes: surface source_url paths that don't match the template convention.
+- **WARN** — convention deviation. Not wrong, just unusual. Includes: surface source_url paths that don't match the template convention, a `general` `clinical_interaction` surface, calls to `interactions/partner`.
 - **INFO / PASS** — everything is fine, surfaced for confidence.
 
 ## Troubleshooting

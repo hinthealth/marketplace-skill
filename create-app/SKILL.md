@@ -56,12 +56,23 @@ The user may not be a developer. Decide the hosting and the surfaces yourself fr
 **Surfaces.** Pick the ones the description calls for; most apps need one or two:
 
 - **Core Page** (`core_page`) — a full-page app accessible from the sidebar. Pick it for dashboards, tools, and anything that works across patients.
-- **Clinical Interaction** (`clinical_interaction`) — appears within clinical workflows, in the context of a specific patient/interaction. Pick it for tools used during a visit, lab viewers, and patient-specific features. Receives patient context via `HintSDK.currentPatient` and `HintSDK.interaction`. Set `interaction_type` to choose where it opens: `general` (the default) starts a standalone partner interaction from the command palette and the Interactions widget; `lab` appears as a tab inside the Lab Order interaction instead; `erx` appears as a tab inside a new Rx (prescription) interaction. An app may register one of each, so a lab or prescribing tool can also offer a general entry point.
+- **Clinical Interaction** (`clinical_interaction`) — a tab inside one of Hint's own interactions, for a specific patient. Set `interaction_type` to choose which: `lab` appears as a tab inside the Lab Order interaction; `erx` appears as a tab inside a new Rx (prescription) interaction. An app may register one of each. Pick it for lab-ordering and prescribing tools. Receives patient context via `HintSDK.currentPatient` and `HintSDK.interaction`. Always send `interaction_type`: it defaults to `general`, which starts a partner interaction, and new apps don't create those ([Showing data vs. recording it](#showing-data-vs-recording-it)).
 - **Clinical Chart** (`clinical_chart`) — embedded inside the patient chart view, alongside Hint's native chart sections. Pick it for chart-resident widgets (latest labs, risk scores, care plan summaries) that should always be visible whenever the practitioner has a chart open, not just during an active interaction. Receives `HintSDK.currentPatient` (no `interaction` since the surface lives outside the interaction timeline).
 - **Settings** (`settings`) — embedded inside the practice's settings area, alongside Hint's own configuration tabs. Pick it when the practice has to enter or choose something (an account id, feature toggles, sync schedules). The surface is labeled via `settings_label` on the API (defaults to the app name).
 - **Partner admin** (`partner_admin`, **Hint App only**) — a page for the partner's own staff, opened from an **Admin** tab on the product in the partner portal, that works across every practice that installed the app (review, approve, charge, export). Practices never see it. Pick it next to a practice surface when the partner's staff act on what practices send.
 
 The hosting you chose decides which path the skill follows after the shared setup. Hold onto it — you'll branch on it after Step 2.
+
+### Showing data vs. recording it
+
+Every interaction an app creates adds an entry to the patient's chart. Decide from the description which kind of app this is:
+
+- **The app only shows data** (a summary, a risk score, labs at a glance next to Lab Trends): use a `clinical_chart` widget for one patient, or a `core_page` for work across patients. It creates no interactions.
+- **The app records something into the chart**: write it as one of Hint's existing interaction types through its Provider API endpoint: a lab result, a document, a clinical note, vitals, or a prescription ([Recording into the chart](../_common/provider-api.md#recording-into-the-chart)). If none of these fits, stop and tell the user: the practice asks Hint for a new interaction type. Forms are not open to partner apps.
+
+Partner interactions (`POST /api/provider/patients/{id}/interactions/partner`, or a `clinical_interaction` surface of type `general`) are deprecated for new apps. Never build either.
+
+**Confirm before the app creates any interaction.** Before you write code that creates one, tell the user which type the app creates, when, and that each one adds an entry to the patient's chart. Wait for a clear yes.
 
 ### Where patient data goes
 
@@ -351,11 +362,12 @@ curl -s -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/surfaces/$S
     \"core_page_icon_label\": \"$LABEL\"
   }}"
 
-# For clinical_interaction:
+# For clinical_interaction (a tab inside the Lab Order; send "erx" for a tab inside a new Rx).
+# Always send interaction_type: the default, "general", starts a partner interaction.
 curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/surfaces" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d "{\"surface\": {\"type\": \"clinical_interaction\", \"source_url\": \"$APP_URL/hint/clinical_interaction\"}}"
+  -d "{\"surface\": {\"type\": \"clinical_interaction\", \"interaction_type\": \"lab\", \"source_url\": \"$APP_URL/hint/clinical_interaction\"}}"
 
 # For clinical_chart:
 curl -s -X POST "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app/surfaces" \
@@ -441,7 +453,7 @@ Hint Marketplace App Set Up!
   Partner:     <partner_name>
   App URL:     <$APP_URL>
   Hosting:     Self-hosted by partner
-  Surface(s):  <core_page, clinical_interaction, settings — list the ones you registered>
+  Surface(s):  <core_page, clinical_chart, clinical_interaction (lab/erx), settings — list the ones you registered>
 
   Routes (live on $APP_URL):
     GET  /                              — Health check
@@ -458,8 +470,8 @@ Hint Marketplace App Set Up!
   4. Find your app and click **Install**
   5. For **Core Page** apps: after installation, the app icon
      will appear in the left sidebar — click it to open
-  6. For **Clinical Interaction** apps: the app will appear
-     inside clinical workflows when viewing a patient
+  6. For **Clinical Interaction** apps: the app appears as a tab
+     inside a patient's Lab Order (lab) or new Rx (erx) interaction
 ```
 
 ## Step 8: Fill In the Listing

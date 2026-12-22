@@ -32,7 +32,7 @@ assets/                # optional: files a function imports (embedded in its bun
   "surfaces": {
     "core_page": "web/dist/index.html",
     "clinical_chart": "web/dist/chart.html",
-    "clinical_interaction": { "general": "web/dist/visit.html", "lab": "web/dist/lab.html" },
+    "clinical_interaction": { "lab": "web/dist/lab.html", "erx": "web/dist/rx.html" },
     "partner_admin": "web/dist/admin.html"
   },
   "models": ["visit_note"],
@@ -57,14 +57,14 @@ The manifest is validated strictly: an unknown key anywhere is a build error, no
 | Key | Rules |
 |---|---|
 | `schemaVersion` | Required, `1`. |
-| `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `clinical_interaction` may instead map interaction types (`general`, `lab`, `erx`) to pages. Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
+| `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `clinical_interaction` may instead map interaction types (`lab`, `erx`) to pages. Don't map `general`: it starts a partner interaction, which is deprecated for new apps ([Showing data vs. recording it](../create-app/SKILL.md#showing-data-vs-recording-it)). Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
 | `models` | Names of the app's models this revision uses. The build fails if one does not exist in the revision's environment (sandbox or live): "Models not defined in the app's sandbox schema: …". |
 | `functions` | Name (`[a-z][a-z0-9_]*`) → `{ entry, trigger }`, no other keys. `trigger.type` is `request`, `schedule`, `webhook`, `event` or `enqueue`. **`trigger.scope` is required**: `installation` or `partner` for `request`, `installation` for every other type. `schedule` needs `cron` (5 fields, read in UTC, at most every 5 minutes). `event` needs `events`, a list of Hint event names (the partner webhook event names, such as `patient.updated`). |
 | `egress` | Hostnames `hint.fetch` may call, each written out exactly: lowercase, no scheme, port, path or IP address. **No wildcards**: `"*.vendor.com"` fails the build (`egress: "*.vendor.com" is not valid`), so list every subdomain the functions call (`api.vendor.com`, `auth.vendor.com`). A call is allowed only to a host that matches an entry exactly. |
 | `connections` | Product slugs of other partners whose practice credential `hint.withCredentialFetch` may use. A connection's host needs no `egress` entry. See [`partner-credentials.md`](./partner-credentials.md). |
 | `config` | Config names (`[A-Z][A-Z0-9_]*`) functions may read. Values are set through the Partner API, never in the manifest. |
 | `browserSources` | `script`, `style`, `font`, `frame`: https origins (no path) the page may load from. |
-| `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. `<resource>` is always the first segment after `/api/provider/`, however deep the path goes: `GET /api/provider/patients/:id/interactions/lab/:id` needs `patients:read`, and `POST /api/provider/patients/:id/interactions/partner` needs `patients:write`. Each call is checked against the scopes of the revision the run belongs to, so a scope a new revision adds applies in every installation as soon as that revision is live. The build refuses a scope no call can use, and `build_log` names it (`hintApi.scopes: "x:read" is not a scope any Provider API call a function makes can use`): `:read` needs a public Provider API GET for that resource, and `:write` any public Provider API endpoint for it. |
+| `hintApi.scopes` | `<resource>:read` or `<resource>:write` for `/api/provider/<resource>`, held by functions. `:write` allows every method, `:read` only GET. `<resource>` is always the first segment after `/api/provider/`, however deep the path goes: `GET /api/provider/patients/:id/interactions/lab/:id` needs `patients:read`, and `POST /api/provider/patients/:id/interactions/clinical_note` needs `patients:write`. Each call is checked against the scopes of the revision the run belongs to, so a scope a new revision adds applies in every installation as soon as that revision is live. The build refuses a scope no call can use, and `build_log` names it (`hintApi.scopes: "x:read" is not a scope any Provider API call a function makes can use`): `:read` needs a public Provider API GET for that resource, and `:write` any public Provider API endpoint for it. |
 | `hintApi.pageScopes` | The subset the page's own `HintSDK.api` may use; each must be in `scopes` (or be the `:read` of a declared `:write`). Absent or empty = the page has no Hint API access. See [`provider-api.md`](./provider-api.md#hintsdkapi-on-hint-apps). |
 
 ## Models and config (Partner API, partner key)
@@ -483,7 +483,7 @@ The fields each surface type takes, on `POST .../app/surfaces` and on `PATCH ...
 |---|---|
 | `core_page` | `core_page_icon` (a `data:` URI, at most 5 MB; read back as `core_page_icon_url`), `core_page_icon_label` (the sidebar label; keep it to 14 characters), `core_page_auto_adjust_height` |
 | `clinical_chart` | `clinical_chart_icon` (a `data:` URI, at most 5 MB; read back as `clinical_chart_icon_url`), `clinical_chart_icon_label` (the label beside the chart icon; keep it to 14 characters) |
-| `clinical_interaction` | `interaction_type` (`general`, the default, `lab` or `erx`), `interaction_title`, `interaction_description` |
+| `clinical_interaction` | `interaction_type` (`lab` or `erx`; always send it, since the default, `general`, starts a deprecated partner interaction), `interaction_title`, `interaction_description` |
 | `settings` | `settings_label` |
 | `partner_admin` | none beyond `type` |
 
