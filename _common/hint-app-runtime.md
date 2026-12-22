@@ -167,6 +167,7 @@ curl -s -X PATCH "$HINT_API_URL/api/partner/products/$PRODUCT_ID/app" \
 | `hint.api(method, path, params)` | installation | A `/api/provider/*` request run inside Hint as the installation (and as the user, when a page called the function). Resolves with the parsed body; a non-2xx rejects with `HintApiError` (`status`, `body`, `requestId`). `params` is the query for GET/DELETE and the JSON body otherwise; never put a query string in `path`. Needs a `hintApi.scopes` entry for the path's resource: "hint.api: the app does not declare the patients:read scope". |
 | `hint.api.response(method, path, params)` | both | Resolves with `{ status, headers, data }` whatever the status. |
 | `hint.api.list(path, params, { maxRows })` | both | Every row of a list endpoint, 100 per page, 1,000 rows unless asked, at most 10,000. Each page counts as one call. |
+| `hint.api.download(path)` | installation | The bytes of a chart file, read by Hint: a function's `egress` cannot reach the file's storage. `path` is one file's `/api/provider/interactions/<id>/files/<file_id>/download_url` (no other path, `download_urls` included). Resolves with `{ data, contentType, filename }`: `data` a `Uint8Array`, `contentType` the file's type, `filename` its name or null. Needs `interactions:read`; counts as one `hint.api` call; 5 MB at most. The API's own refusal rejects with `HintApiError`, Hint's with a plain `Error`. Not in partner-scope functions. See [Reading chart files](#reading-chart-files). |
 | `hint.api(method, path, params, { installation: 'inst-…' })` | partner | Runs the call as that installation of this app. Required in partner scope (without it the call throws); refused in installation scope. Another app's installation answers 404, one not installed (removed, deactivated, pending, onboarding) 409. |
 | `hint.partnerApi(method, path, params)` + `.response` / `.list` | partner | Any public Partner API endpoint (`/api/partner/*`), as the user who opened the admin page; anything the public Partner API does not list is refused. |
 | `hint.fetch(url, { method, headers, body, bodyBase64, responseType, retry })` | both | HTTPS to a host in `egress`, port 443 only. Resolves with `{ status, headers, body }` **or** `{ status, headers, bodyBase64 }` — exactly one of the two (see [Bodies that are not text](#bodies-that-are-not-text)). An object `body` is sent as JSON text, so set `content-type`. `{{secret:NAME}}` in a header or in `body` is replaced with that config value, so a secret never needs to enter the code. `retry: true` (or `{ attempts: 2 }`) retries 429/502/503/504 and failed connections, honoring `Retry-After`, up to 3 tries. Redirects are returned, not followed. Request body 256 KB, response 1 MB, both counted in raw bytes. Connecting waits up to 5 s; reading waits up to 5 s in a request run and up to the rest of the run in a background run; neither goes past the run's time limit. A host that misses either bound throws `hint.fetch: <host> timed out`; a call still going when the run's time runs out throws `hint.fetch: no time left in this invocation`. An undeclared host or a private address throws, and a run that ends on it is recorded as `egress_denied`. |
@@ -361,7 +362,7 @@ A background run waits in a queue, and a retry can wait up to 30 minutes, so it 
 The page is plain static files from `web/dist/`, served at the app's `<ident>.hintapps.com` site and embedded by Hint in a frame. Hint sets its Content-Security-Policy from the manifest on every deploy:
 
 - Scripts only from the site itself, `https://api.hint.com` and `browserSources.script`. **No inline `<script>`** and no inline event handlers: put the code in a `.js` file.
-- `fetch`/XHR only to the site itself and `https://api.hint.com` (plus Hint's file storage). The page cannot call third parties: do that in a function.
+- `fetch`/XHR only to the site itself and `https://api.hint.com` (plus Hint's file storage, which serves the app's own record files). The page cannot call third parties: do that in a function. A chart file's signed URL is on other storage the page cannot reach: read it with `HintSDK.api.download` ([Reading chart files](#reading-chart-files)).
 - Styles from the site, `browserSources.style`, and inline styles. Fonts from the site and `browserSources.font`. Images from the site, `data:`, `blob:` and Hint's file storage. Frames only from `browserSources.frame`.
 
 **What the frame allows.** The page sits two frames deep: the Hint portal frames an embed page on `api.hint.com`, which frames the app's page. Neither frame has a `sandbox` attribute, and Hint sends no `Permissions-Policy` header for either page. Each frame's `allow` attribute lists only what the app's `browser_allow_list` names (`camera`, `microphone`, `geolocation`), and nothing when it is empty. So:
@@ -385,6 +386,7 @@ Keep the `?v=2`. A browser can hold an older cached copy of `hint-sdk.js` that h
 |---|---|
 | `HintSDK.functions.call(name, { method, query, body, headers, signal })` | Calls a `request` function and resolves with a fetch `Response`: the function's own response, or Hint's `{ status, message }` when the run failed (500), timed out (504), never started (503) or could not be run (502, "The function could not be run": try again). `method` defaults to GET, or POST with a `body`; an object `body` is sent as JSON. Rejects with `HintSDK.FunctionError` (`status`, `code`) when Hint refused the call (404: no such function for this page; 410: the result expired) or after 60 s. A 429 is retried for you. |
 | `HintSDK.api(method, path, params)` · `.response` · `.list` | `/api/provider/*` from a practice page, as the pane's session, within `hintApi.pageScopes`. Same contract as `hint.api`; rejects with `HintSDK.ApiError`. |
+| `HintSDK.api.download(path)` | The bytes of a chart file, read by Hint, as a `Blob` typed as the file. Same `path`, scope and 5 MB cap as `hint.api.download`, within `hintApi.pageScopes`. Rejects with `HintSDK.ApiError` (`status`, `code`, `body`) on any refusal. |
 | `HintSDK.partnerApi(method, path, params)` · `.response` · `.list` | The public Partner API from the `partner_admin` page, as the user who opened it. |
 
 Each of these rejects at once with `code: 'not_hosted_by_hint'` on a page Hint does not host (local files, another server).
@@ -406,6 +408,24 @@ document.addEventListener('securitypolicyviolation', (event) => {
 ```
 
 Drop the query string, as above: it can carry tokens or patient data. Take the notice out, or hide it, before practices use the app.
+
+### Reading chart files
+
+An interaction's files (see [`provider-api.md`](./provider-api.md#downloading-interaction-files)) sign to storage that neither the page's security policy nor a function's `egress` allows, so do not fetch the `url` a `download_url` answers. Ask Hint for the bytes instead:
+
+```js
+// page
+const blob = await HintSDK.api.download(`/api/provider/interactions/${id}/files/${fileId}/download_url`);
+// installation-scope function
+const { data, contentType, filename } = await hint.api.download(`/api/provider/interactions/${id}/files/${fileId}/download_url`);
+```
+
+- On the page a refusal is a `HintSDK.ApiError` with the `status` and `code` below. In a function, the Provider API's own refusal is a `HintApiError` (`status`, `body`) and Hint's is a plain `Error` with the message.
+- Only a single file's `download_url` path is accepted; any other path is a `400` `invalid_path`. Take each `file_id` from the interaction's `files` array.
+- The call needs the scope a `GET` of that path needs: `interactions:read` in `hintApi.scopes` for a function, in `hintApi.pageScopes` for the page. Without it: `403` `scope_not_declared`.
+- A file over 5 MB is a `422` `limit_exceeded` ("hint.api.download: the file is over 5 MB"). Storage Hint could not read is a `502` `unreachable`. The Provider API's own answers (`404` no such file, `422` a type that cannot be downloaded) pass through.
+- It counts as a `hint.api` call: one of a function's 100 per run, and one of the page's `HintSDK.api` 50 per 10 s.
+- Interaction ids can contain dots; `hint.api` and `download` accept them in a path.
 
 ### The session token
 
@@ -437,7 +457,7 @@ A record renders as `{ id, model, data, links, created_at, updated_at, deleted_a
 
 ### Throttles per page token
 
-All `/api/apps/*`: 100 per 10 s and 3,000 per 10 min. On top of that: function calls 20 per 10 s, polls for their results 60 per 10 s, `HintSDK.api` 50 per 10 s, `HintSDK.partnerApi` 50 per 10 s. At most 10 request runs queued or running per installation (from all its practice pages together); past that, a call is a 429 that the SDK retries. Webhook URLs take 300 deliveries a minute each.
+All `/api/apps/*`: 100 per 10 s and 3,000 per 10 min. On top of that: function calls 20 per 10 s, polls for their results 60 per 10 s, `HintSDK.api` (downloads included) 50 per 10 s, `HintSDK.partnerApi` 50 per 10 s. At most 10 request runs queued or running per installation (from all its practice pages together); past that, a call is a 429 that the SDK retries. Webhook URLs take 300 deliveries a minute each.
 
 ## Partner admin page and partner-scope functions
 
