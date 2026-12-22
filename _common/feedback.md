@@ -29,7 +29,7 @@ Never send feedback unless the user has agreed to share it with Hint. They only 
 
    Wait for a clear yes. Silence, an unrelated reply or a general "go ahead" with the task is not agreement. If nobody can answer, don't send it: put the problems in your report instead. A yes to only these messages, or only some of them, is fine: send those, and ask again next time.
 
-**Remember a lasting yes or no** so that the next session finds it. Save it in your own memory for this user, for example `Hint feedback: agreed on 2026-12-08`. If you have no memory, offer to add that line to their personal agent instructions. Don't put it in a file shared with their team: one person's answer doesn't cover the others. If they change their mind, update it.
+**Remember a lasting yes or no** so that the next session finds it. Save it in your own memory for this user, for example `Hint feedback: agreed on 2026-12-08`. If you have no memory, offer to add that line to their personal agent instructions. Don't put it in a file shared with their team: one person's answer doesn't cover the others. If they change their mind, update it. Keep the time of your last [check for answers](#check-for-answers-at-the-start-of-a-run) on the same line.
 
 ## What to leave out
 
@@ -71,12 +71,33 @@ In your final report, add one line per item with its id and what you reported:
 
 ## Check on it
 
-When the user asks about feedback sent earlier, use the same key or another of the same partner and environment:
+List the feedback this partner sent, using the same key or another of the same partner and environment (sandbox and live keys each see only their own):
 
 ```bash
-curl -s "$HINT_API_URL/api/partner/feedback/pfbk-..." -H "Authorization: Bearer $API_KEY"
+curl -s -D - "$HINT_API_URL/api/partner/feedback?updated_at%5Bgt%5D=2026-12-08T17:04:12.345678Z&status=resolved,declined&limit=100" \
+  -H "Authorization: Bearer $API_KEY"
 ```
 
-`status` is `open`, `in_review`, `resolved` or `declined`, and `response` holds Hint's answer once there is one.
+| Parameter | Value |
+|---|---|
+| `updated_at[gt]` | Optional. Only feedback that changed after this time (ISO 8601). Use the latest `updated_at` you saw last time, as Hint returned it. |
+| `status` | Optional. One or more of `open`, `in_review`, `resolved`, `declined`, comma separated. Anything else is a 400. |
+| `limit`, `offset` | Pages, oldest change first. See [pagination](./api-conventions.md#pagination). |
+
+To look at one item, call `GET /api/partner/feedback/pfbk-...`. Each item has the same fields as the one `POST` returned: `status` is `open`, `in_review`, `resolved` or `declined`, and `response` holds Hint's answer once there is one. When Hint merges two reports of the same problem, both keep their own `id` and carry the same `status` and `response`.
+
+## Check for answers at the start of a run
+
+Do this once, as soon as you have the partner API key, and only if the user has agreed to send feedback (see [Get the user's agreement](#get-the-users-agreement)). Never ask about feedback just to run this check.
+
+1. List what changed since your last check, as above, with `updated_at[gt]` set to the time you saved. The first time, leave it out.
+2. For each item now `resolved` or `declined`, tell the user one line, and nothing for the others:
+
+   > Hint answered feedback `pfbk-...` (<the problem, in a few words>): resolved. "<Hint's response>"
+
+3. If a resolved item names a fix, and you can find the workaround you or an earlier run made for that problem in this code, offer to remove it. Change nothing until the user says yes.
+4. Save the latest `updated_at` you saw, next to the user's agreement, for example `Hint feedback: agreed on 2026-12-08; last checked 2026-12-21T17:04:12.345678Z`. Keep one time per environment if the user works in both. If nothing changed, keep the time you had.
+
+If the check fails, carry on without it. It must never block the task.
 
 Feedback is not support, and nobody answers it right away. If the user is blocked, also point them at [devsupport@hint.com](mailto:devsupport@hint.com).
