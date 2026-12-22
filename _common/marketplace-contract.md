@@ -10,7 +10,7 @@ Every **self-hosted** Hint marketplace app — one the partner runs on their own
 |---|---|
 | `POST /hint/handshake` | Receives a signed payload from Hint at install/embed time. The app verifies the `X-Hint-Signature` header (HMAC-SHA256 of the request body, key = the partner's webhook secret), mints a session key, persists `{session_key, user, practice}` server-side, and returns the session key. |
 | `POST /hint/connect/:code` | Receives an authorization code from Hint after a practice installs the app. The app exchanges the code at `POST $HINT_API_URL/api/partner/installations/connect` for the installation (the practice-scoped credential is in `api_keys[0].token`) and persists `{product_id, practice_id, access_token}` keyed by `(HINT_PRODUCT_ID, practice_id)`. The response also carries the installed `product` (`{ id, name, slug }`); keying by product records which products a practice installed on the shared-backend Postgres (the token is the same across a practice's products on one backend, since they share one integration). |
-| `GET /hint/<surface_type>?session_key=...` | Renders the embedded UI for the surface type. Looks up the session by `session_key`, recovers the practice context, then renders the surface. `<surface_type>` is one of `core_page`, `clinical_interaction`, or `settings`. |
+| `GET /hint/<surface_type>?session_key=...` | Renders the embedded UI for the surface type. Looks up the session by `session_key`, recovers the practice context, then renders the surface. `<surface_type>` is one of `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, or `report`. |
 
 ## Activation mode: `connect` always fires; `pending` vs `active` is separate
 

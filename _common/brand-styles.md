@@ -33,7 +33,7 @@ background and the content density:
 
 | Surface | Hosted in | Page background | Card padding |
 |---|---|---|---|
-| `core_page`, `settings` | Provider portal | `--color-bg-blue` `#F6F9FD` | 16px / 20px |
+| `core_page`, `settings`, `report` | Provider portal | `--color-bg-blue` `#F6F9FD` | 16px / 20px |
 | `clinical_interaction`, `clinical_chart` | Clinical portal | `--color-bg-surface` `#EFF5FD` | 12px / 16px |
 
 Clinical surfaces are denser on purpose — a clinician reads a chart for hours and every row

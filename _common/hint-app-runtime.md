@@ -33,6 +33,8 @@ assets/                # optional: files a function imports (embedded in its bun
     "core_page": "web/dist/index.html",
     "clinical_chart": "web/dist/chart.html",
     "clinical_interaction": { "lab": "web/dist/lab.html", "erx": "web/dist/rx.html" },
+    "settings": "web/dist/settings.html",
+    "report": { "revenue": "web/dist/revenue.html", "visits": "web/dist/visits.html" },
     "partner_admin": "web/dist/admin.html"
   },
   "models": ["visit_note"],
@@ -57,7 +59,7 @@ The manifest is validated strictly: an unknown key anywhere is a build error, no
 | Key | Rules |
 |---|---|
 | `schemaVersion` | Required, `1`. |
-| `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `clinical_interaction` may instead map interaction types (`lab`, `erx`) to pages. Don't map `general`: it starts a partner interaction, which is deprecated for new apps ([Showing data vs. recording it](../create-app/SKILL.md#showing-data-vs-recording-it)). Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
+| `surfaces` | Surface type → page path. Types: `core_page`, `clinical_interaction`, `clinical_chart`, `settings`, `report`, `partner_admin`. Each path must be an `.html` file under `web/dist/`; several surfaces may share one page. `settings` and `report` may instead map surface keys (lowercase letters, digits, `-` and `_`, starting with a letter) to pages, one page per settings tab or report; each placed surface names its page with `surface_key`. `clinical_interaction` may instead map interaction types (`lab`, `erx`) to pages. Don't map `general`: it starts a partner interaction, which is deprecated for new apps ([Showing data vs. recording it](../create-app/SKILL.md#showing-data-vs-recording-it)). Declaring a surface does not place it: see [Place the surfaces](#place-the-surfaces). |
 | `models` | Names of the app's models this revision uses. The build fails if one does not exist in the revision's environment (sandbox or live): "Models not defined in the app's sandbox schema: …". |
 | `functions` | Name (`[a-z][a-z0-9_]*`) → `{ entry, trigger }`, no other keys. `trigger.type` is `request`, `schedule`, `webhook`, `event` or `enqueue`. **`trigger.scope` is required**: `installation` or `partner` for `request`, `installation` for every other type. `schedule` needs `cron` (5 fields, read in UTC, at most every 5 minutes). `event` needs `events`, a list of Hint event names (the partner webhook event names, such as `patient.updated`). |
 | `egress` | Hostnames `hint.fetch` may call, each written out exactly: lowercase, no scheme, port, path or IP address. **No wildcards**: `"*.vendor.com"` fails the build (`egress: "*.vendor.com" is not valid`), so list every subdomain the functions call (`api.vendor.com`, `auth.vendor.com`). A call is allowed only to a host that matches an entry exactly. |
@@ -475,7 +477,7 @@ When a revision ends `build_failed`, **read `build_log` on the revision first** 
 
 ### Place the surfaces
 
-After the first upload, place each surface with `POST .../app/surfaces` (`{"surface": {"type": "core_page", "core_page_icon": …, "core_page_icon_label": …}}`, the same fields as a server app's surfaces, **without `source_url`**: Hint serves the page the live manifest declares for that type). Place `partner_admin` the same way. A build warns when the manifest declares a surface no placed surface shows. Placing before the first upload fails, because the app is not yet a Hint App and a server surface needs a `source_url`. Once the app is a Hint App, `source_url` and `localhost_source_url` are ignored if sent.
+After the first upload, place each surface with `POST .../app/surfaces` (`{"surface": {"type": "core_page", "core_page_icon": …, "core_page_icon_label": …}}`, the same fields as a server app's surfaces, **without `source_url`**: Hint serves the page the live manifest declares for that type). Place `partner_admin` the same way. For a `settings` or `report` type the manifest keys by surface key, place one surface per key and send its `surface_key`; leave `surface_key` out when the manifest maps the type to one path. Each key can be placed once, and only one surface of a type may go without a key: a repeat is refused with a `422`. A build warns when the manifest declares a surface no placed surface shows. Placing before the first upload fails, because the app is not yet a Hint App and a server surface needs a `source_url`. Once the app is a Hint App, `source_url` and `localhost_source_url` are ignored if sent.
 
 The fields each surface type takes, on `POST .../app/surfaces` and on `PATCH .../app/surfaces/:id`:
 
@@ -484,7 +486,8 @@ The fields each surface type takes, on `POST .../app/surfaces` and on `PATCH ...
 | `core_page` | `core_page_icon` (a `data:` URI, at most 5 MB; read back as `core_page_icon_url`), `core_page_icon_label` (the sidebar label; keep it to 14 characters), `core_page_auto_adjust_height` |
 | `clinical_chart` | `clinical_chart_icon` (a `data:` URI, at most 5 MB; read back as `clinical_chart_icon_url`), `clinical_chart_icon_label` (the label beside the chart icon; keep it to 14 characters) |
 | `clinical_interaction` | `interaction_type` (`lab` or `erx`; always send it, since the default, `general`, starts a deprecated partner interaction), `interaction_title`, `interaction_description` |
-| `settings` | `settings_label` |
+| `settings` | `settings_label`, `surface_key` |
+| `report` | `report_label` (its name under Reports; defaults to the app name), `surface_key` |
 | `partner_admin` | none beyond `type` |
 
 Sending an `..._icon_url` field instead of `..._icon` does nothing: the request field is the `data:` URI.
