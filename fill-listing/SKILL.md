@@ -212,6 +212,8 @@ For image uploads (icon, overview images, highlight images, testimonial headshot
 
 Supported MIME types: `image/png`, `image/jpeg`, `image/svg+xml`, `image/gif`. **Prefer SVG** for icons and dashboard/feature illustrations — marketplace cards render at multiple sizes (badge, listing card, hero), SVG stays crisp at every zoom level, and the files are routinely ~10× smaller than equivalent PNGs (≈9 KB vs ≈80–150 KB for typical listing assets). Use PNG / JPEG only for photographs (testimonial headshots, product screenshots).
 
+Overview images (`overview` `images[]`, and the overview in `replace_listing`) must decode in full, and an SVG decodes only when it is well-formed XML: no HTML entities such as `&nbsp;` (write `&#160;`), no bare `&` (write `&amp;`), every tag closed, and a non-zero width and height. Check it with `xmllint --noout file.svg` before encoding, or send a PNG.
+
 ```bash
 # PNG (photos / screenshots):
 DATA_URI="data:image/png;base64,$(base64 -i path/to/asset.png | tr -d '\n')"
@@ -270,6 +272,7 @@ For Pricing or Requirements changes, the partner emails [devsupport@hint.com](ma
 - **404 on a category id** — the partner picked an id that doesn't exist. Re-fetch `GET /partner/products/categories` and pick again. If the desired category isn't in the catalog, POST by name instead — that creates it.
 - **422 on `link_type`** — only `url`, `phone`, and `email` are partner-settable. `product_cta` is reserved.
 - **Image upload 422** — file is >5MB or wrong MIME. Resize or re-encode. SVG is fine for icons; prefer JPEG / PNG for photos.
+- **Overview image 422 "could not be decoded"** — the image did not parse. For an SVG, that is malformed XML (see the SVG rules above).
 - **Marketing-site scrape returns 401 / 403** — the site is gated. Fall back to asking the partner directly for the copy.
 
 For anything else, contact [devsupport@hint.com](mailto:devsupport@hint.com).

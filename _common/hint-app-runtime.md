@@ -52,7 +52,7 @@ assets/                # optional: files a function imports (embedded in its bun
 }
 ```
 
-The manifest is validated strictly: an unknown key anywhere is a build error, not ignored.
+The manifest is validated strictly: an unknown key anywhere is a build error, not ignored. An unknown top-level key fails the build with `<key> is not a manifest key` in `build_log`.
 
 | Key | Rules |
 |---|---|
@@ -432,6 +432,8 @@ On a practice page, the token reads and writes this practice's records (not func
 | `PATCH /api/apps/models/<model>/<id>` | `{ "data": {…} }` changes only the named fields; `links` replaces the links when sent. |
 | `DELETE /api/apps/models/<model>/<id>` | Soft delete → 204. |
 | `POST /api/apps/models/<model>/uploads` | `{ field, filename, content_type, byte_size, checksum }` (`checksum` is the base64 MD5 of the bytes) → `{ file: { id }, upload: { url, headers } }`. PUT the bytes to `url` with exactly those `headers`, then write `file.id` into the record's file field. |
+
+**Records stay in the app.** A record linked to a patient shows only on the app's own pages (and to the partner in the Partner Portal), never in the patient's chart or Interactions list. To put something in the chart, write a clinical note or another native interaction ([which, and when](./provider-api.md#partner-interactions-in-the-chart)).
 
 A record renders as `{ id, model, data, links, created_at, updated_at, deleted_at }`. A file field renders as `{ id, filename, content_type, byte_size, url, expires_at }`; the `url` lasts 5 minutes, so read the record again for a fresh one. There is no batch on the page. Live updates are polling with `updated_at[gt]`.
 

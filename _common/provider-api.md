@@ -281,6 +281,16 @@ naming a product the practice has not installed is also a `400`.
 
 Calls made from inside an embedded surface do not need it: the session already names the product.
 
+## Partner interactions in the chart
+
+**Create a partner interaction only when the app records something new in the patient's chart.** When a native type fits, write that instead: a clinical note (`/interactions/clinical_note`), a lab (`/interactions/lab`) or a document (`/interactions/document`). Those show in the chart under their own types. Never create placeholder entries to fill the app's tab. An app that only shows data in the chart needs only a `clinical_chart` surface and no interactions.
+
+**What staff see.** The chart's Interactions box gives each installed app with a `clinical_chart` or `general` `clinical_interaction` surface a filter tab, which lists only that app's partner interactions, and an entry under **New** that opens the app (a chart-only app opens its `clinical_chart` page). The tab is there even when it is empty, and no setting hides it.
+
+**Finding your own interaction.** There is no list of a patient's partner interactions: `GET /api/provider/patients/{patient_id}/interactions/partner` answers 404, and `GET /api/provider/interactions` does not return partner interactions or accept `type=partner`. Keep the `id` the create returns, or read it back by the `integration_record_id` you sent: `GET /api/provider/patients/{patient_id}/interactions/partner/{id}` takes either.
+
+**Removing it.** `PATCH /api/provider/patients/{patient_id}/interactions/partner/{id}` with `{ "interaction": { "status": "deleted" } }` takes it out of the chart's Interactions list. The interaction keeps its `integration_record_id`: a create with the same one answers 409 (`There is already a interaction with this integration record id`), with the existing interaction's path in `errors.location`. A later PATCH with another status puts it back in the list.
+
 ## Listing appointments
 
 `GET /api/provider/appointments` needs a date range on every call:
